@@ -1,0 +1,24 @@
+{
+  "format": "moondog-package-history",
+  "formatVersion": 1,
+  "versions": {
+    "0.10.17": {
+      "version": "0.10.17",
+      "packageUrl": "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/v0.10.17/updates/packages/moondog-0.10.17.json",
+      "sha256": "9b5b5495c8e489feb532b0956387a1153374aae0462e8b5065cde1222fdcf7da",
+      "minimumCompatibleVersion": "0.10.17",
+      "migrationRequired": false,
+      "releaseNotes": "",
+      "channel": "stable"
+    },
+    "0.10.18-beta.1": {
+      "version": "0.10.18-beta.1",
+      "packageUrl": "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/packages/moondog-0.10.18-beta.1.json",
+      "sha256": "e2b76ef5ffbab34235198dc80f03a040d1fd41d0ca928dc2a3d35b6469abc0e5",
+      "minimumCompatibleVersion": "0.10.17",
+      "migrationRequired": false,
+      "releaseNotes": "",
+      "channel": "beta"
+    }
+  }
+}
