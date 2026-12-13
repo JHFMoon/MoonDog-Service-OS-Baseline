@@ -79,7 +79,9 @@ jobs:
           metadata = {'version': os.environ['STABLE_VERSION'], 'sha256': manifest['sha256'],
                       'asset': 'https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/releases/latest/download/Service-Operations-Dashboard.zip'}
           (site / 'latest.json').write_text(json.dumps(metadata) + '\n')
-          (site / 'web-preview/site-version.json').write_text(json.dumps({'mainSha': os.environ['DELIVERY_SHA']}) + '\n')
+          source_receipt = json.dumps({'mainSha': os.environ['DELIVERY_SHA']}) + '\n'
+          (site / 'site-version.json').write_text(source_receipt)
+          (site / 'web-preview/site-version.json').write_text(source_receipt)
           PY
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
