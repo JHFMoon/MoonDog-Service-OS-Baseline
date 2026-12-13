@@ -28,3 +28,15 @@ python3 scripts/build_source_update.py --vendor-dir .build/vendor --output-dir d
 ```
 
 This writes a local package and checksum only. It does not import old packages or publish a channel.
+
+When fresh Stable and Beta packages have both been built from reviewed source, generate the channel manifest and package history locally:
+
+```sh
+python3 scripts/build_channel_metadata.py \
+  --stable path/to/moondog-X.Y.Z.json \
+  --beta path/to/moondog-X.Y.Z-beta.N.json \
+  --minimum-compatible-version 0.10.9 \
+  --output-dir dist/channels
+```
+
+The metadata points only to this repository. It is not a deployed feed: publish fresh artifacts and their metadata deliberately before enabling the updater. Do not import historical packages or a populated Workspace.
