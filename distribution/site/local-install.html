@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install MoonDog on this computer</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="color-scheme" content="light">
+<style>
+:root{font:17px/1.55 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#1b343e;background:#f2f6f7}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:760px;margin:35px auto;padding:0 18px}
+.card{background:#fff;border:1px solid #d5e2e6;padding:clamp(22px,5vw,36px);border-radius:18px}
+h1{font-size:clamp(29px,5vw,42px);line-height:1.17;margin:6px 0 16px}
+h2{font-size:23px;margin:28px 0 10px}p{margin:10px 0 17px}
+label{font-weight:700;display:block;margin:17px 0 7px}input[type=text],select{font:inherit;width:100%;max-width:450px;padding:12px;border:1px solid #78939b;border-radius:8px}
+label.confirm{display:flex;gap:12px;align-items:flex-start;font-weight:500}
+.confirm input{width:22px;height:22px;flex:none;margin-top:2px}
+button{background:#154758;color:#fff;border:0;border-radius:11px;padding:15px 20px;min-height:51px;font:inherit;font-weight:800;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+.status{padding:13px 16px;border-left:4px solid #5f8190;background:#edf3f5;white-space:pre-line}
+.status.error{border-color:#ad5b2f;background:#fff1eb}
+.status.ok{border-color:#36815d;background:#e9f6ed}
+.note{font-size:15px;color:#4d6871}.finish{background:#e9f6ed;padding:15px 20px;border-radius:10px}
+a{color:#15576d}
+</style>
+</head>
+<body><main class="wrap"><section class="card">
+<p class="note">MoonDog Service OS · Windows and Microsoft Edge</p>
+<h1>Install MoonDog on your computer</h1>
+<p>Choose a location on your computer. MoonDog will download its verified software and install a complete, separate application folder there. Your future reports, settings and Workspace stay in that folder—not on the MoonDog website.</p>
+<p><strong>No ZIP download, ZIP picker, or extra installation mode to choose.</strong> Guided Setup happens inside your installed application.</p>
+<p class="status" id="releaseStatus" role="status">Checking the official MoonDog release…</p>
+<h2>1. Confirm a new installation</h2>
+<label class="confirm"><input id="newInstallConsent" type="checkbox"> <span>This is a brand-new MoonDog installation. I am not replacing an existing store, folder, reports or backups.</span></label>
+<h2>2. Identify your dealership</h2>
+<p>Enter only the dealership's basic identity. These details will be saved to the chosen computer's private MoonDog Workspace, not uploaded with the software or included in its public installation manifest.</p>
+<label for="storeName">Dealership name</label>
+<input id="storeName" type="text" maxlength="120" required autocomplete="off" placeholder="Dealership name">
+<label for="storeCode">Store code / number (preserve leading zeroes)</label>
+<input id="storeCode" type="text" maxlength="32" required autocomplete="off" spellcheck="false" placeholder="Store number">
+<label for="storeBrand">Brand (optional)</label>
+<input id="storeBrand" type="text" maxlength="80" autocomplete="off" placeholder="Brand">
+<label for="storeTimeZone">Dealership business time zone</label>
+<select id="storeTimeZone" required>
+<option value="">Choose a time zone</option>
+<option value="America/Los_Angeles">Pacific</option>
+<option value="America/Denver">Mountain</option>
+<option value="America/Chicago">Central</option>
+<option value="America/New_York">Eastern</option>
+</select>
+<label class="confirm"><input id="identityConfirm" type="checkbox"> <span>I checked this dealership's name, store code and time zone. I understand report sources still require verification in Guided Setup.</span></label>
+<h2>3. Choose where to install</h2>
+<label for="folderName">Name of the new MoonDog folder</label>
+<input id="folderName" type="text" maxlength="72" value="Service Operations Dashboard" autocomplete="off">
+<p class="note">Choose an existing parent folder when Edge asks. MoonDog creates the new named subfolder there. Edge may refuse Desktop itself and protected system folders. Existing folders are never overwritten.</p>
+<p class="note"><strong>Privacy and sync:</strong> For a computer-only Workspace, choose a folder on a local drive that is <strong>not</strong> OneDrive-synced. Selecting a OneDrive-synced folder can cause Windows to upload its contents to your OneDrive account. MoonDog cannot see or enforce the full Windows path. If you intentionally use sync, avoid simultaneous editing from multiple computers and maintain a separate verified backup.</p>
+<button id="installNow" type="button" disabled>Choose location and install MoonDog</button>
+<p id="installStatus" class="status" role="status" aria-live="polite">No files have been created.</p>
+<section id="installed" class="finish" hidden>
+<h2>Software installed and verified</h2>
+<p>MoonDog created a new local application folder and saved your confirmed dealership identity there. <strong>This does not mean report setup or backup verification is complete.</strong></p>
+<h3>Finish the setup in order</h3>
+<ol>
+<li><strong>Installed:</strong> Official Stable software was downloaded, hashed and verified on this computer.</li>
+<li><strong>Identity saved:</strong> Your dealership name, store code, optional brand and time zone are in this installation's private Workspace.</li>
+<li><strong>Launch:</strong> In File Explorer, open the folder you selected and double-click <code>00 - OPEN DASHBOARD.html</code>; use Microsoft Edge if asked.</li>
+<li><strong>Authorize this folder:</strong> On first launch, choose that same outer installation folder once more when Edge requests local access.</li>
+<li><strong>Verify your reports:</strong> In Guided Setup, import and review a SAPR report for the correct dealership. Until then, MoonDog must not claim complete operational readiness.</li>
+<li><strong>Protect your work:</strong> After Guided Setup, create and independently verify an external backup outside the active Workspace.</li>
+</ol>
+<p><strong>Why one launch step remains:</strong> Edge does not let an internet website open an arbitrary local <code>file://</code> program or silently grant the local program file access. That step cannot safely be automated by a website without a separately approved native launcher.</p>
+<h2>Optional: put MoonDog shortcuts on your Desktop</h2>
+<p>In Windows File Explorer, hold <strong>Alt while dragging each original file or folder onto the Desktop</strong>. This creates a shortcut without moving anything in the installation folder.</p>
+<ol>
+<li><strong>Open MoonDog:</strong> <code>00 - OPEN DASHBOARD.html</code> in the installed folder.</li>
+<li><strong>Drop Reports Here:</strong> <code>System Files / Workspace / 01 - DROP REPORTS HERE</code>.</li>
+<li><strong>Files to Learn:</strong> <code>System Files / Workspace / Files To Learn</code>. The website installer created this folder empty; Alt-drag the original, not a duplicate. It holds sources MoonDog could not recognize; normal reports belong in Drop Reports Here.</li>
+</ol>
+<p>Leave the original launcher and Workspace folders in place. Only create Windows shortcuts with Alt-drag. Moving originals or copying prebuilt <code>.lnk</code> files with unknown targets can break file access.</p>
+<p class="note"><strong>About the included README:</strong> The official immutable Stable package's START HERE file also describes the manual ZIP-extraction alternative. You used the website installer, so there is no ZIP to extract again.</p>
+<p class="note"><strong>About versions:</strong> <code>INSTALLATION-MANIFEST.json</code> records this original Stable installation. Later verified in-app updates can change the current software version without rewriting that original baseline. Check the running version inside MoonDog.</p>
+</section>
+<p class="note">This installs the official verified <strong>Stable</strong> software. Newer Beta versions, if appropriate, remain a separate in-app verified update decision. Do not clear or replace an existing MoonDog folder.</p>
+<p class="note">Already using MoonDog? <a href="./check-installation.html">Check your existing installation</a> instead. <a href="./">Back to Repair Center</a>.</p>
+</section></main>
+<script src="./fresh-install-writer.js"></script>
+<script type="module" src="./local-install.mjs"></script>
+</body></html>
