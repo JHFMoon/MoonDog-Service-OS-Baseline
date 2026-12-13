@@ -24,7 +24,6 @@
 
   async function check(options) {
     const { currentVersion, channel = "stable", manual = false, fetcher = global.fetch } = options || {};
-    if (fetcher === global.fetch) return manual ? { status: "unavailable" } : { status: "silent" };
     const current = parseVersion(currentVersion);
     if (!current || !["stable", "beta"].includes(channel)) {
       return manual ? { status: "invalid-input" } : { status: "silent" };

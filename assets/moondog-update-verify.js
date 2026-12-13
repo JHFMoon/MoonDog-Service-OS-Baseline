@@ -47,7 +47,6 @@
 
   async function verify(options) {
     const { channel = "stable", version: requestedVersion, expectedVersion, fetcher = global.fetch, subtle = global.crypto && global.crypto.subtle } = options || {};
-    if (fetcher === global.fetch) return { status: "unavailable" };
     if (!fetcher || !subtle) return { status: "unavailable" };
     if (!["stable", "beta"].includes(channel)) return { status: "rejected", reason: "invalid-channel" };
     const expectedPattern = channel === "stable" ? /^\d+\.\d+\.\d+$/ : /^\d+\.\d+\.\d+-beta\.\d+$/;

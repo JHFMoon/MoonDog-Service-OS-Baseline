@@ -50,7 +50,7 @@ START_HERE = """SERVICE OPERATIONS DASHBOARD — START HERE
 3. When asked for the working folder, choose THIS extracted "Service Operations Dashboard" folder.
 4. Grant Edge read/write access when prompted. Your store data stays on this computer.
 5. Complete Guided Setup. Your store identity, reports, settings, history, and backups remain in System Files/Workspace on this computer.
-6. This source baseline does not have a published update channel.
+6. Use Settings > System Updates for verified software updates from this repository.
 
 NORMAL OPERATION IS LOCAL AND OFFLINE.
 The application does not upload dealership operational data to GitHub.

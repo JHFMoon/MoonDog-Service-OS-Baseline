@@ -10,10 +10,11 @@ import json
 import re
 from pathlib import Path
 
-from build_distribution import VENDOR_BINARIES, load_contract, validate_vendor
+from build_distribution import load_contract
+from build_source_update import update_paths
 from check_publication import blocked_content, blocked_path
 
-BASE = "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/packages/"
+BASE = "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/"
 STABLE = re.compile(r"\d+\.\d+\.\d+")
 BETA = re.compile(r"\d+\.\d+\.\d+-beta\.\d+")
 
@@ -37,6 +38,7 @@ def inspect_package(path: Path, channel: str, minimum: str) -> dict:
         raise ValueError("Package does not match its declared runtime catalog")
     names = set()
     _, runtime = load_contract()
+    runtime = update_paths(runtime)
     if len(entries) != len(runtime) or set(package["approvedFiles"]) != set(runtime):
         raise ValueError("Package must contain exactly the reviewed runtime files")
     for entry in entries:
@@ -49,14 +51,13 @@ def inspect_package(path: Path, channel: str, minimum: str) -> dict:
         data = base64.b64decode(entry["contentBase64"], validate=True)
         if digest(data) != entry.get("sha256"):
             raise ValueError("Runtime hash mismatch")
-        if f in VENDOR_BINARIES:
-            validate_vendor(f, data)
-        elif blocked_content(data):
+        if blocked_content(data):
             raise ValueError("Package contains blocked content")
     app = next((entry for entry in entries if entry["path"] == "assets/app.js"), None)
     if app is None or f'const VERSION = "{version}";'.encode() not in base64.b64decode(app["contentBase64"], validate=True):
         raise ValueError("Package version does not match the included application")
-    return dict(version=version, packageUrl=BASE + path.name, sha256=digest(raw),
+    ref = f"v{version}" if channel == "stable" else "main"
+    return dict(version=version, packageUrl=BASE + ref + "/updates/packages/" + path.name, sha256=digest(raw),
                 minimumCompatibleVersion=minimum, migrationRequired=False, releaseNotes="")
 
 

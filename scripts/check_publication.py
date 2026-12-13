@@ -86,11 +86,11 @@ def release_contract_errors(root):
                 # is the only supported browser-friendly way to fetch its bytes
                 # from a local file:// application (Release assets do not serve CORS).
                 expected_url = (
-                    f"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS/"
+                    f"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/"
                     f"v{version}/{relative}"
                 )
             else:
-                expected_url = f"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS/main/{relative}"
+                expected_url = f"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/{relative}"
             if release["packageUrl"] != expected_url:
                 raise ValueError(f"{channel} package URL is missing or untrusted")
             raw = (root / relative).read_bytes()
