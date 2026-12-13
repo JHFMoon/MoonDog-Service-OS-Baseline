@@ -94,9 +94,13 @@ Current channels:
 - Stable: `0.10.17`
 - Beta: see `updates/manifest.json` for the current version, verified package and SHA-256 (Beta moves independently of Stable).
 
-Stable 0.10.17 requires `0.10.9` or later. This is intentional: the 0.10.8-era updater cannot safely perform the application/workspace layout separation.
+The compatibility floor is recorded in `updates/manifest.json`. The channel candidate builder prevents that floor from moving backwards and requires a new Stable version for a compatibility change.
 
-A Stable version is considered published only when the matching formal GitHub Release exists at tag `v<version>` and contains the exact updater package asset whose SHA-256 is declared by `updates/manifest.json`. The Stable manifest points to the **same tagged package** through GitHub's CORS-compatible raw file endpoint because browser-based local `file://` apps cannot fetch GitHub Release assets directly. The tag, manifest SHA-256, and formal Release asset must match. After the `Publication check` succeeds on `main`, `.github/workflows/stable-release.yml` creates or verifies the matching release automatically.
+A Stable version is considered published only when the matching formal GitHub Release exists at tag `v<version>` and contains the exact clean-install ZIP, ZIP checksum, release manifest, and updater package. The Stable manifest points to the **same tagged updater package** through GitHub's CORS-compatible raw file endpoint because browser-based local `file://` apps cannot fetch GitHub Release assets directly. The tag's package bytes, manifest SHA-256, and release asset must match.
+
+Beta update packages are generated from current reviewed source with a distinct Beta version identity. Each Beta version is also recorded in cumulative package history and published as a prerelease with its package and checksum. The active Beta feed points to the versioned package file in the Baseline `main` tree and validates its exact SHA-256; the prerelease is a second downloadable copy whose bytes the publisher verifies after upload. Old package records and payloads are retained and checked before a candidate can be generated.
+
+`.github/workflows/clean-release.yml` has two paths. A manual dispatch on `main` builds a candidate and opens a normal pull request; it does not commit to `main` or merge around branch rules. A push to `main` that changes channel metadata verifies package history, creates a new immutable Stable release only if its tag is absent, publishes the Beta prerelease, reads the assets back, and deploys the Repair Center. Existing releases must match their exact asset inventory and bytes; a tag without its release or a conflicting release fails closed.
 
 The installed **Tools → Change how Service Operations Dashboard works → System Updates** workflow:
 
@@ -121,6 +125,6 @@ Store identity, advisor/employee mappings, source-adapter values, targets, opera
 
 ## Validation
 
-Every pull request and push to `main` runs the publication workflow. It also verifies the clean-install source contract. Stable distribution publication reruns those checks, builds the complete ZIP, verifies the checksum, attaches immutable-matching assets to the Stable GitHub Release, and deploys the Pages storefront.
+The channel publisher reruns the public-content and cumulative-history checks after a reviewed candidate reaches `main`. A new Stable release builds and verifies the clean-install ZIP from pinned vendor inputs; an existing Stable release is downloaded and independently checked without rebuilding or replacing it. The publisher also verifies the Beta package and checksum after upload and deploys the Pages storefront from the verified Stable asset.
 
 See [Offline distribution](DISTRIBUTION.md) and [Operating Intelligence](OPERATING-INTELLIGENCE.md).

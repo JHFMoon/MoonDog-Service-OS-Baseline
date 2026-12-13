@@ -120,12 +120,60 @@ def release_contract_errors(root):
                 if hashlib.sha256(content).hexdigest() != entry["sha256"] or blocked_content(content):
                     raise ValueError(f"{channel} file hash or public boundary failed")
             packages[channel] = {entry["path"]: entry for entry in files}
-        if not set(packages["beta"]).issubset(packages["stable"]):
-            raise ValueError("Stable package does not restore every Beta-touched file")
-        for retained in (root / "updates" / "packages").glob("moondog-*-beta.*.json"):
-            previous = json.loads(retained.read_bytes())
-            if not set(previous["approvedFiles"]).issubset(packages["stable"]):
-                raise ValueError("Stable package does not restore a retained Beta package")
+        history = json.loads((root / "updates" / "package-history.json").read_bytes())
+        if (history.get("format") != "moondog-package-history" or history.get("formatVersion") != 1 or
+                not isinstance(history.get("versions"), dict) or not history["versions"]):
+            raise ValueError("Package history has an unknown or empty format")
+        history_versions = history["versions"]
+        package_paths = {path.stem.removeprefix("moondog-") for path in
+                         (root / "updates" / "packages").glob("moondog-*.json")}
+        if package_paths != set(history_versions):
+            raise ValueError("Versioned package files and rollback history do not match")
+        stable_paths = set(packages["stable"])
+        for channel, release in (("stable", stable), ("beta", beta)):
+            current = history_versions.get(release["version"])
+            if current != {**release, "channel": channel}:
+                raise ValueError(f"Current {channel} channel is missing from package history")
+        for version, entry in history_versions.items():
+            if not isinstance(entry, dict) or entry.get("version") != version:
+                raise ValueError("Package history contains an invalid version entry")
+            channel = entry.get("channel")
+            pattern = r"\d+\.\d+\.\d+" if channel == "stable" else r"\d+\.\d+\.\d+-beta\.\d+" if channel == "beta" else None
+            expected_ref = f"v{version}" if channel == "stable" else "main"
+            relative = f"updates/packages/moondog-{version}.json"
+            expected_url = (
+                f"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/"
+                f"{expected_ref}/{relative}"
+            )
+            if (pattern is None or not re.fullmatch(pattern, version) or
+                    set(entry) != {"version", "packageUrl", "sha256", "minimumCompatibleVersion",
+                                   "migrationRequired", "releaseNotes", "channel"} or
+                    entry.get("packageUrl") != expected_url or
+                    not re.fullmatch(r"[0-9a-f]{64}", entry.get("sha256", "")) or
+                    not re.fullmatch(r"\d+\.\d+\.\d+", entry.get("minimumCompatibleVersion", "")) or
+                    entry.get("migrationRequired") is not False or
+                    not isinstance(entry.get("releaseNotes"), str)):
+                raise ValueError("Package history contains invalid or untrusted metadata")
+            raw = (root / relative).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+                raise ValueError(f"Historical package SHA-256 mismatch: {version}")
+            previous = json.loads(raw)
+            files = previous.get("files")
+            paths = [item.get("path") for item in files] if isinstance(files, list) else []
+            if (previous.get("formatVersion") != 1 or previous.get("version") != version or
+                    not paths or paths != previous.get("approvedFiles") or len(paths) != len(set(paths))):
+                raise ValueError(f"Historical package inventory mismatch: {version}")
+            for item in files:
+                path = item.get("path")
+                if (not isinstance(path, str) or item.get("action") != "put" or blocked_path(path) or
+                        not (path == "index.html" or (path.startswith("assets/") and
+                             Path(path).suffix.lower() in (".css", ".js", ".html", ".json")))):
+                    raise ValueError(f"Historical package contains an unapproved path: {version}")
+                content = base64.b64decode(item.get("contentBase64", ""), validate=True)
+                if hashlib.sha256(content).hexdigest() != item.get("sha256") or blocked_content(content):
+                    raise ValueError(f"Historical package content failed integrity or privacy checks: {version}")
+            if channel == "beta" and not set(paths).issubset(stable_paths):
+                raise ValueError("Current Stable package does not restore every retained Beta package")
         return []
     except (KeyError, TypeError, ValueError, OSError, UnicodeError, binascii.Error) as error:
         return [str(error)]

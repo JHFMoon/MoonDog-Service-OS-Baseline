@@ -17,6 +17,7 @@ from check_publication import blocked_content, blocked_path
 BASE = "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/"
 STABLE = re.compile(r"\d+\.\d+\.\d+")
 BETA = re.compile(r"\d+\.\d+\.\d+-beta\.\d+")
+SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def digest(data: bytes) -> str:
@@ -61,12 +62,41 @@ def inspect_package(path: Path, channel: str, minimum: str) -> dict:
                 minimumCompatibleVersion=minimum, migrationRequired=False, releaseNotes="")
 
 
+def read_history(path: Path) -> dict[str, dict]:
+    if not path.exists():
+        return {}
+    value = json.loads(path.read_bytes())
+    if (value.get("format") != "moondog-package-history" or value.get("formatVersion") != 1 or
+            not isinstance(value.get("versions"), dict)):
+        raise ValueError("Existing package history has an unknown format")
+    versions = value["versions"]
+    for version, entry in versions.items():
+        if (not isinstance(entry, dict) or entry.get("version") != version or
+                set(entry) != {"version", "packageUrl", "sha256", "minimumCompatibleVersion",
+                               "migrationRequired", "releaseNotes", "channel"}):
+            raise ValueError("Existing package history has an invalid version entry")
+        channel = entry.get("channel")
+        pattern = STABLE if channel == "stable" else BETA if channel == "beta" else None
+        expected_ref = f"v{version}" if channel == "stable" else "main"
+        if (pattern is None or not pattern.fullmatch(version) or not SHA256.fullmatch(entry.get("sha256", "")) or
+                not STABLE.fullmatch(entry.get("minimumCompatibleVersion", "")) or
+                entry.get("migrationRequired") is not False or
+                entry.get("packageUrl") != BASE + expected_ref + f"/updates/packages/moondog-{version}.json" or
+                not isinstance(entry.get("releaseNotes"), str)):
+            raise ValueError("Existing package history contains an invalid or untrusted entry")
+        package = path.parent / "packages" / f"moondog-{version}.json"
+        if not package.is_file() or digest(package.read_bytes()) != entry["sha256"]:
+            raise ValueError("Existing package history is missing its exact retained package")
+    return versions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, required=True)
     parser.add_argument("--beta", type=Path, required=True)
     parser.add_argument("--minimum-compatible-version", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--history-file", type=Path, default=Path(__file__).resolve().parents[1] / "updates" / "package-history.json")
     args = parser.parse_args()
     minimum = args.minimum_compatible_version
     if not STABLE.fullmatch(minimum):
@@ -75,12 +105,22 @@ def main() -> None:
         releases = {c: inspect_package(getattr(args, c), c, minimum) for c in ("stable", "beta")}
     except (ValueError, KeyError, TypeError) as err:
         parser.error(str(err))
-    history = {entry["version"]: {**entry, "channel": channel} for channel, entry in releases.items()}
+    try:
+        history = read_history(args.history_file)
+        for channel, entry in releases.items():
+            version = entry["version"]
+            record = {**entry, "channel": channel}
+            previous = history.get(version)
+            if previous is not None and previous != record:
+                raise ValueError("A published package version is immutable and cannot be reused")
+            history[version] = record
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, AttributeError) as err:
+        parser.error(str(err))
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, data in (("manifest.json", releases), ("package-history.json", {
         "format": "moondog-package-history", "formatVersion": 1, "versions": history,
     })):
-        (args.output_dir / name).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        (args.output_dir / name).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

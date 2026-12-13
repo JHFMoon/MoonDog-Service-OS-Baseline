@@ -1,94 +1,244 @@
-name: Clean release delivery
+name: Repeatable sanitized release
 
 on:
   workflow_dispatch:
+    inputs:
+      stable_version:
+        description: Stable version already reviewed in assets/app.js (X.Y.Z)
+        required: true
+        type: string
+      beta_version:
+        description: Next Beta version (X.Y.Z-beta.N)
+        required: true
+        type: string
+      minimum_compatible_version:
+        description: Minimum supported Stable updater version (blank preserves the current floor)
+        required: false
+        default: ''
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - updates/manifest.json
+      - updates/package-history.json
+      - updates/packages/**
 
 permissions: {}
 
 concurrency:
-  group: clean-release-delivery
+  group: sanitized-channel-release
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: github.repository == 'JHFMoon/MoonDog-Service-OS-Baseline' && github.ref == 'refs/heads/main'
+  prepare-channel-candidate:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'JHFMoon/MoonDog-Service-OS-Baseline' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Build and validate the channel candidate
+        env:
+          STABLE_VERSION: ${{ inputs.stable_version }}
+          BETA_VERSION: ${{ inputs.beta_version }}
+          MINIMUM_COMPATIBLE_VERSION: ${{ inputs.minimum_compatible_version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/check_publication.py
+          python3 scripts/prepare_channel_release.py \
+            --stable-version "$STABLE_VERSION" \
+            --beta-version "$BETA_VERSION" \
+            --minimum-compatible-version "$MINIMUM_COMPATIBLE_VERSION" \
+            --output-dir "$RUNNER_TEMP/channel-candidate"
+          git diff --check
+          git status --short
+      - name: Open a normal release candidate pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
+          BETA_VERSION: ${{ inputs.beta_version }}
+        run: |
+          set -euo pipefail
+          branch="release-candidate/stable-${STABLE_VERSION}-beta-${BETA_VERSION}"
+          if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null 2>&1; then
+            echo "Release candidate branch already exists; refusing to replace it."
+            exit 1
+          fi
+          git add -- updates/manifest.json updates/package-history.json updates/packages/
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "No channel changes were generated."
+            exit 1
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Prepare Stable ${STABLE_VERSION} and Beta ${BETA_VERSION}"
+          git push origin "HEAD:refs/heads/$branch"
+          cat > "$RUNNER_TEMP/release-candidate.md" <<'EOF'
+          This pull request contains generated Stable/Beta update packages, cumulative package history, and channel metadata. The package inventory and public content checks ran before the branch was pushed. Merge only through the repository's ordinary review and branch-protection process. Merging to main triggers immutable release publication and Pages verification.
+          EOF
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "Prepare Stable ${STABLE_VERSION} and Beta ${BETA_VERSION}" \
+            --body-file "$RUNNER_TEMP/release-candidate.md"
+
+  publish-channels:
+    if: github.event_name == 'push' && github.repository == 'JHFMoon/MoonDog-Service-OS-Baseline' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Build clean installer and channels
-        shell: bash
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Validate current channel inventory
+        id: channels
         run: |
           set -euo pipefail
           python3 scripts/check_publication.py
-          stage="$RUNNER_TEMP/clean-delivery"
-          bash scripts/prepare_distribution_vendor.sh "$stage/vendor"
-          python3 scripts/build_distribution.py --vendor-dir "$stage/vendor" --output "$stage/release/Service-Operations-Dashboard.zip"
-          mkdir -p updates/packages
-          python3 scripts/build_source_update.py --output-dir "$stage/updates"
-          stable="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$stage/release/Service-Operations-Dashboard.manifest.json")"
-          test "$stable" = '0.10.17'
-          beta='0.10.18-beta.1'
-          python3 scripts/build_source_update.py --beta-version "$beta" --output-dir "$stage/updates"
-          python3 scripts/build_channel_metadata.py --stable "$stage/updates/moondog-$stable.json" --beta "$stage/updates/moondog-$beta.json" --minimum-compatible-version 0.10.17 --output-dir updates
-          cp "$stage/updates/moondog-$stable.json" "$stage/updates/moondog-$beta.json" updates/packages/
-          git add -- updates/manifest.json updates/package-history.json "updates/packages/moondog-$stable.json" "updates/packages/moondog-$beta.json"
-          python3 scripts/check_publication.py
-          printf 'RELEASE_STAGE=%s\nSTABLE_VERSION=%s\nBETA_VERSION=%s\n' "$stage" "$stable" "$beta" >> "$GITHUB_ENV"
-      - name: Publish new baseline release
-        shell: bash
+          python3 scripts/build_distribution.py --check-source
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          from pathlib import Path
+          manifest = json.loads(Path('updates/manifest.json').read_text())
+          stable = manifest['stable']['version']
+          beta = manifest['beta']['version']
+          if not re.fullmatch(r'\d+\.\d+\.\d+', stable):
+              raise SystemExit('Invalid Stable version')
+          if not re.fullmatch(r'\d+\.\d+\.\d+-beta\.[1-9]\d*', beta):
+              raise SystemExit('Invalid Beta version')
+          print(f'stable_version={stable}')
+          print(f'beta_version={beta}')
+          PY
+      - name: Verify or create immutable Stable and Beta releases
         env:
           GH_TOKEN: ${{ github.token }}
+          STABLE_VERSION: ${{ steps.channels.outputs.stable_version }}
+          BETA_VERSION: ${{ steps.channels.outputs.beta_version }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish clean baseline channel packages'
-            git push origin HEAD:refs/heads/main
-          fi
-          sha="$(git rev-parse HEAD)"
-          tag="v$STABLE_VERSION"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'Service-Operations-Dashboard.zip' --dir "$RELEASE_STAGE/readback"
-            cmp "$RELEASE_STAGE/release/Service-Operations-Dashboard.zip" "$RELEASE_STAGE/readback/Service-Operations-Dashboard.zip"
+          stage="$RUNNER_TEMP/published-channels"
+          mkdir -p "$stage/stable/build" "$stage/stable/readback" "$stage/beta/build" "$stage/beta/readback"
+          stable_package="updates/packages/moondog-$STABLE_VERSION.json"
+          beta_package="updates/packages/moondog-$BETA_VERSION.json"
+          stable_tag="v$STABLE_VERSION"
+          beta_tag="v$BETA_VERSION"
+
+          python3 scripts/build_source_update.py --beta-version "$BETA_VERSION" --output-dir "$stage/generated-beta"
+          cmp "$stage/generated-beta/moondog-$BETA_VERSION.json" "$beta_package"
+          cp "$beta_package" "$stage/beta/build/$(basename "$beta_package")"
+          cp "$stage/generated-beta/moondog-$BETA_VERSION.json.sha256" "$stage/beta/build/$(basename "$beta_package").sha256"
+
+          if gh release view "$stable_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$stable_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'Service-Operations-Dashboard.zip' \
+              --pattern 'Service-Operations-Dashboard.zip.sha256' \
+              --pattern 'Service-Operations-Dashboard.manifest.json' \
+              --pattern "$(basename "$stable_package")" --dir "$stage/stable/readback"
+            cmp "$stable_package" "$stage/stable/readback/$(basename "$stable_package")"
           else
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$sha" --latest \
-              --title "MoonDog clean baseline $STABLE_VERSION" \
-              --notes 'Fresh software built from the sanitized source baseline. New installations start with an empty Workspace. Beta uses the same source snapshot with a separate version identity.' \
-              "$RELEASE_STAGE/release/Service-Operations-Dashboard.zip" \
-              "$RELEASE_STAGE/release/Service-Operations-Dashboard.zip.sha256" \
-              "$RELEASE_STAGE/release/Service-Operations-Dashboard.manifest.json" \
-              "$RELEASE_STAGE/updates/moondog-$STABLE_VERSION.json"
+            if git ls-remote --exit-code origin "refs/tags/$stable_tag" "refs/tags/$stable_tag^{}" >/dev/null 2>&1; then
+              echo "Stable tag exists without a release; refusing to replace it."
+              exit 1
+            fi
+            python3 scripts/build_source_update.py --output-dir "$stage/generated-stable"
+            cmp "$stage/generated-stable/moondog-$STABLE_VERSION.json" "$stable_package"
+            bash scripts/prepare_distribution_vendor.sh "$stage/vendor"
+            python3 scripts/build_distribution.py --vendor-dir "$stage/vendor" \
+              --output "$stage/stable/build/Service-Operations-Dashboard.zip"
+            cp "$stage/generated-stable/moondog-$STABLE_VERSION.json" "$stage/stable/build/$(basename "$stable_package")"
+            gh release create "$stable_tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+              --title "MoonDog Stable $STABLE_VERSION" \
+              --notes 'Sanitized Stable build from the Baseline source. New installs start with an empty local Workspace.' \
+              "$stage/stable/build/Service-Operations-Dashboard.zip" \
+              "$stage/stable/build/Service-Operations-Dashboard.zip.sha256" \
+              "$stage/stable/build/Service-Operations-Dashboard.manifest.json" \
+              "$stage/stable/build/$(basename "$stable_package")"
+            gh release download "$stable_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'Service-Operations-Dashboard.zip' \
+              --pattern 'Service-Operations-Dashboard.zip.sha256' \
+              --pattern 'Service-Operations-Dashboard.manifest.json' \
+              --pattern "$(basename "$stable_package")" --dir "$stage/stable/readback"
           fi
-          printf 'DELIVERY_SHA=%s\n' "$sha" >> "$GITHUB_ENV"
-      - name: Build public Repair Center files
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp -R distribution/site "$RELEASE_STAGE/site"
-          mkdir -p "$RELEASE_STAGE/site/web-preview/packages"
-          cp "$RELEASE_STAGE/release/Service-Operations-Dashboard.zip" "$RELEASE_STAGE/site/web-preview/packages/moondog-$STABLE_VERSION.zip"
-          python3 - <<'PY'
-          import json, os
+
+          python3 scripts/verify_distribution_release.py \
+            --zip "$stage/stable/readback/Service-Operations-Dashboard.zip" \
+            --checksum "$stage/stable/readback/Service-Operations-Dashboard.zip.sha256" \
+            --manifest "$stage/stable/readback/Service-Operations-Dashboard.manifest.json" \
+            --expected-version "$STABLE_VERSION"
+          git fetch origin "refs/tags/$stable_tag:refs/tags/$stable_tag"
+          git show "$stable_tag:updates/packages/moondog-$STABLE_VERSION.json" > "$stage/stable/tag-package.json"
+          cmp "$stage/stable/tag-package.json" "$stable_package"
+
+          if gh release view "$beta_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$beta_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$(basename "$beta_package")" \
+              --pattern "$(basename "$beta_package").sha256" --dir "$stage/beta/readback"
+          else
+            if git ls-remote --exit-code origin "refs/tags/$beta_tag" "refs/tags/$beta_tag^{}" >/dev/null 2>&1; then
+              echo "Beta tag exists without a release; refusing to replace it."
+              exit 1
+            fi
+            gh release create "$beta_tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "MoonDog Beta $BETA_VERSION" \
+              --notes 'Sanitized Beta updater package. The updater verifies the package identity, exact SHA-256, and application-only path allowlist before installation.' \
+              "$stage/beta/build/$(basename "$beta_package")" \
+              "$stage/beta/build/$(basename "$beta_package").sha256"
+            gh release download "$beta_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$(basename "$beta_package")" \
+              --pattern "$(basename "$beta_package").sha256" --dir "$stage/beta/readback"
+          fi
+          cmp "$beta_package" "$stage/beta/readback/$(basename "$beta_package")"
+          cmp "$stage/beta/build/$(basename "$beta_package").sha256" "$stage/beta/readback/$(basename "$beta_package").sha256"
+          git fetch origin "refs/tags/$beta_tag:refs/tags/$beta_tag"
+          git show "$beta_tag:updates/packages/moondog-$BETA_VERSION.json" > "$stage/beta/tag-package.json"
+          cmp "$stage/beta/tag-package.json" "$beta_package"
+
+          python3 - "$GITHUB_REPOSITORY" "$stable_tag" "$beta_tag" <<'PY'
+          import json, subprocess, sys
+          repo, stable_tag, beta_tag = sys.argv[1:]
+          for tag, prerelease, expected in (
+              (stable_tag, False, {'Service-Operations-Dashboard.zip', 'Service-Operations-Dashboard.zip.sha256',
+                                   'Service-Operations-Dashboard.manifest.json', f"moondog-{stable_tag[1:]}.json"}),
+              (beta_tag, True, {f"moondog-{beta_tag[1:]}.json", f"moondog-{beta_tag[1:]}.json.sha256"}),
+          ):
+              raw = subprocess.check_output(['gh', 'release', 'view', tag, '--repo', repo,
+                                             '--json', 'tagName,isDraft,isPrerelease,assets'], text=True)
+              release = json.loads(raw)
+              names = {asset['name'] for asset in release['assets']}
+              if release['tagName'] != tag or release['isDraft'] or release['isPrerelease'] != prerelease or names != expected:
+                  raise SystemExit(f'Release metadata or asset set is unexpected for {tag}')
+          PY
+
+          cp -R distribution/site "$stage/site"
+          mkdir -p "$stage/site/web-preview/packages"
+          cp "$stage/stable/readback/Service-Operations-Dashboard.zip" "$stage/site/web-preview/packages/moondog-$STABLE_VERSION.zip"
+          python3 - "$stage/site" "$STABLE_VERSION" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$stage/stable/readback/Service-Operations-Dashboard.manifest.json" <<'PY'
+          import json, sys
           from pathlib import Path
-          stage = Path(os.environ['RELEASE_STAGE'])
-          site = stage / 'site'
-          manifest = json.loads((stage / 'release/Service-Operations-Dashboard.manifest.json').read_text())
-          metadata = {'version': os.environ['STABLE_VERSION'], 'sha256': manifest['sha256'],
-                      'asset': 'https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/releases/latest/download/Service-Operations-Dashboard.zip'}
-          (site / 'latest.json').write_text(json.dumps(metadata) + '\n')
-          source_receipt = json.dumps({'mainSha': os.environ['DELIVERY_SHA']}) + '\n'
-          (site / 'site-version.json').write_text(source_receipt)
-          (site / 'web-preview/site-version.json').write_text(source_receipt)
+          site = Path(sys.argv[1])
+          version, sha, repo = sys.argv[2:5]
+          manifest = json.loads(Path(sys.argv[5]).read_text())
+          (site / 'latest.json').write_text(json.dumps({
+              'version': version, 'sha256': manifest['sha256'],
+              'asset': f'https://github.com/{repo}/releases/download/v{version}/Service-Operations-Dashboard.zip'
+          }, sort_keys=True) + '\n')
+          receipt = json.dumps({'mainSha': sha}, sort_keys=True) + '\n'
+          (site / 'site-version.json').write_text(receipt)
+          (site / 'web-preview/site-version.json').write_text(receipt)
           PY
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
-          path: ${{ runner.temp }}/clean-delivery/site
+          path: ${{ runner.temp }}/published-channels/site
 
-  pages:
-    needs: release
+  deploy-pages:
+    if: github.event_name == 'push' && github.repository == 'JHFMoon/MoonDog-Service-OS-Baseline' && github.ref == 'refs/heads/main'
+    needs: publish-channels
     runs-on: ubuntu-latest
     permissions:
       pages: write
