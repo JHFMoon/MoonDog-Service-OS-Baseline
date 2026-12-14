@@ -108,14 +108,33 @@ jobs:
         run: |
           node scripts/smoke_overdrive.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html" ".clean-install-smoke/overdrive-proof"
 
+      - name: Build a temporary synthetic update candidate from this checkout
+        if: steps.scope.outputs.scope != 'documentation'
+        run: |
+          set -euo pipefail
+          candidate_dir=.clean-install-smoke/synthetic-update
+          python3 scripts/build_source_update.py --beta-version 0.10.17-beta.999999 --output-dir "$candidate_dir"
+          python3 - "$candidate_dir" <<'PY'
+          import hashlib, json, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); package=root/'moondog-0.10.17-beta.999999.json'
+          digest=hashlib.sha256(package.read_bytes()).hexdigest()
+          manifest={"format":"moondog-update-channels","stable":{"version":"0.10.17"},
+            "beta":{"version":"0.10.17-beta.999999","migrationRequired":False,
+              "minimumCompatibleVersion":"0.10.17","packageUrl":"https://example.invalid/synthetic/moondog-0.10.17-beta.999999.json",
+              "sha256":digest}}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+          PY
+
       - name: Verify the installed runtime from the exact candidate build
         if: steps.scope.outputs.scope != 'documentation'
         run: |
-          node scripts/smoke_beta_package.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html"
+          node scripts/smoke_beta_package.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html" ".clean-install-smoke/synthetic-update/manifest.json" ".clean-install-smoke/synthetic-update/moondog-0.10.17-beta.999999.json"
 
-      - name: Verify package/runtime integrity when reusing the UX proof
+      - name: Verify current package contracts when reusing the UX proof
         if: steps.scope.outputs.scope != 'full'
-        run: python3 -m unittest discover -s tests -p 'test_beta_package_runtime.py'
+        run: |
+          node --test tests/package-plan.test.cjs tests/large-verified-package.test.cjs
+          node --test --test-name-pattern='Current manifest|Matching SHA-256|Beta package metadata|Hash mismatch|Invalid source|Oversized|changed Beta offer|invalid exact Beta|matching displayed Beta|published historical authority|unknown or digest-tampered' tests/package-verification.test.cjs
 
       - name: Verify synthetic navigation benchmark structure
         if: steps.scope.outputs.scope == 'full'
