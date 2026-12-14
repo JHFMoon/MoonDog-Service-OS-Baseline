@@ -53,6 +53,7 @@ function harness(opts={}){
     },
     addHistory:async(...args)=>{history.push(args);},
     folderWatch:{busy:false},dailyImportBusy:false,appointmentImportBusy:false,
+    setDailyImportBusy(value){this.dailyImportBusy=Boolean(value);},
     postConnectionScanBusy:false,workspaceConnectionBusy:false,workspaceRecoveryBusy:false,
     folderWatchEnabled:()=>false,stopFolderWatch:()=>{},startFolderWatch:()=>{},
     importPerformanceFile:async(...args)=>{
