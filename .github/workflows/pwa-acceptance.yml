@@ -83,6 +83,11 @@ jobs:
           root=pathlib.Path(sys.argv[1]); receipt=json.dumps({'mainSha':sys.argv[2]},sort_keys=True)+'\n'
           (root/'site-version.json').write_text(receipt,encoding='utf-8')
           (root/'web-preview/site-version.json').write_text(receipt,encoding='utf-8')
+          # Bind the synthetic browser install identity to this loopback origin;
+          # the reviewed production manifest stays pinned to the Baseline Pages path.
+          webmanifest=root/'web-preview/app.webmanifest'
+          app=json.loads(webmanifest.read_text(encoding='utf-8'));app['id']='/web-preview/'
+          webmanifest.write_text(json.dumps(app,separators=(',',':'))+'\n',encoding='utf-8')
           package=root/'web-preview/packages/moondog-0.10.17.zip'
           manifest=json.loads(package.with_suffix('.manifest.json').read_text(encoding='utf-8'))
           latest={'version':manifest['version'],'sha256':manifest['sha256'],

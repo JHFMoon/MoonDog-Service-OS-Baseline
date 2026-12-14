@@ -36,6 +36,7 @@ test("the PR workflow builds an isolated preview while publication proof stays o
  assert.match(workflow,/verify_distribution_vendor\.py/);
  assert.match(workflow,/build_distribution\.py --vendor-dir/);
  assert.match(workflow,/web-preview\/packages\/moondog-0\.10\.17\.zip/);
+ assert.match(workflow,/app\['id'\]='\/web-preview\//,'only the staged loopback fixture gets a loopback install identity');
  assert.match(workflow,/http:\/\/127\.0\.0\.1:4173\//);
  assert.match(workflow,/https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\//);
  assert.match(workflow,/github\.event_name != 'pull_request'/);
