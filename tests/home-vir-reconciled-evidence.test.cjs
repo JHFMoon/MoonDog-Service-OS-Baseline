@@ -14,6 +14,7 @@ function source(start, end, label) {
 const parser = source("  const VIR_NAME_CODES = {};", "  function virObservationDate(", "VIR parser");
 const metricEvidence = source("  function metricEvidence({", "  function metricEvidenceText(", "evidence contract");
 const completeness = source("  function virCompletenessEvidence(", "  function virMeetingEvidence()", "source reconciliation");
+const verifiedCsi = source("  function verifiedCurrentCsiSurveys(", "  function verifiedCsiNoResponses(", "verified CSI survey guard");
 const home = source("  function renderOverviewIntelligence() {",
   "  const renderOverviewIntelligenceBase=renderOverviewIntelligence;", "Home renderer");
 
@@ -73,6 +74,7 @@ function view(snapshot) {
     managerAttentionRequests: () => [],
     trendCoverageAudit: () => ({}),
     currentCsiSurveys: () => ({}),
+    currentCsiScoringWindow: () => ({ start: "2026-11-01", end: "2026-11-02" }),
     latestCsiRefreshDate: () => "",
     npsSummary: () => ({ responses: 0 }),
     reportNeeds: () => ({}),
@@ -85,7 +87,7 @@ function view(snapshot) {
     text: value => String(value ?? ""),
     meetingVirRosterCodes: () => ["A1"]
   });
-  vm.runInContext(metricEvidence + "\n" + completeness + "\n" + home +
+  vm.runInContext(metricEvidence + "\n" + completeness + "\n" + verifiedCsi + "\n" + home +
     "\nthis.renderProductionHome=renderOverviewIntelligence;", ctx);
   assert.doesNotThrow(() => ctx.renderProductionHome());
   return { summary: texts(ui.virSummary), coverage: ui.virCoverage.textContent, ui };
