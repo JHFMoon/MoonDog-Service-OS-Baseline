@@ -61,6 +61,7 @@ function harness(snapshots){
     performanceFormat:value=>Number.isFinite(value)?String(Math.round(value)):"—",
     performanceMetricMeta:{totalGross:["Total gross","money"]},
     advisorShownInSection:()=>true,
+    renderCpGrossPaceTracker:()=>{},
     renderPerformanceChart:points=>{charts.push(...points);},
     sourceFreshness:()=>({safeForCurrent:true,reportPeriodVerified:true}),
     sourceLineageLabel:()=>"VERIFIED",
