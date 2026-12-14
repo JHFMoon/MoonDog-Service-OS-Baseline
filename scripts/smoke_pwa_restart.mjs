@@ -276,16 +276,13 @@ try{
  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
  await settledSnapshot(page);
  if(process.env.PWA_SAPR==='1'){
-  await page.locator('button[data-view="settings"]').click();
-  async function saveField(id,value,select=false){
-   if(select)await page.locator(id).selectOption(value);else await page.locator(id).fill(value);
-   await page.locator(id).dispatchEvent('change');await page.locator('#storeBrand').focus();
-   await page.waitForFunction(()=>document.querySelector('#settingsSaveStatus').textContent.startsWith('Saved '));
-   assert.equal(await page.locator(id).inputValue(),value,'Store field must survive its durable save');
-  }
-  await saveField('#storeName',STORE_NAME);
-  await saveField('#storeCode',STORE_CODE);
-  await saveField('#storeTimeZone','America/Los_Angeles',true);
+  await page.locator('#setupStoreName').fill(STORE_NAME);
+  await page.locator('#setupStoreCode').fill(STORE_CODE);
+  await page.locator('#setupStoreTimeZone').selectOption('America/Los_Angeles');
+  await page.locator('#setupStoreSave').click();
+  await page.waitForFunction(()=>document.querySelector('#setupStoreFeedback')?.textContent==='Dealership saved and verified.');
+  assert.equal(await page.locator('#setupStoreName').inputValue(),STORE_NAME,'guided setup store name must survive its durable save');
+  assert.equal(await page.locator('#setupStoreCode').inputValue(),STORE_CODE,'guided setup store code must survive its durable save');
   await page.evaluate(async({name,code,gross})=>{
    const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
    const root=await navigator.storage.getDirectory();

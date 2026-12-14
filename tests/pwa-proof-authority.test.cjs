@@ -28,10 +28,13 @@ test("PWA proof observes only its mode-specific site receipt and Baseline packag
  assert.equal(check("https://evil.example/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/manifest.json","https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/","exact-main"),false);
 });
 
-test("installed PWA proof opens the existing Settings navigation entry",()=>{
- assert.match(source,/locator\('button\[data-view="settings"\]'\)/);
- const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
- assert.match(html,/data-view="settings">Settings<\/button>/);
+test("fresh PWA proof configures the store through the existing guided setup form",()=>{
+ assert.match(source,/locator\('#setupStoreName'\)/);
+ assert.match(source,/locator\('#setupStoreCode'\)/);
+ assert.match(source,/locator\('#setupStoreSave'\)\.click\(\)/);
+ const app=fs.readFileSync(path.join(__dirname,"../assets/app.js"),"utf8");
+ assert.match(app,/setupStoreSave/);
+ assert.match(app,/setupStoreSave\.addEventListener\("click",\(\)=>run\(saveSetupStoreIdentity\)\)/);
 });
 
 test("the PR workflow builds an isolated preview while publication proof stays on Pages",()=>{
