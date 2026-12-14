@@ -225,7 +225,7 @@ def build(output: Path, vendor_dir: Path) -> dict:
         "runtimeFileCount": len(runtime_paths),
         "runtime": [
             {"path": item["path"], "size": item["size"], "sha256": item["sha256"]}
-            for item in inventory if item["path"].startswith("System Files/")
+            for item in inventory if item["path"].startswith("System Files/") and "/Workspace/" not in item["path"]
         ],
     }
     manifest_path = output.with_suffix(".manifest.json")

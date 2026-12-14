@@ -16,7 +16,7 @@ const fail = message => { throw new Error(message); };
 export function verifiedSitePackageUrl({siteUrl, version, sha256} = {}) {
   const site = new URL(siteUrl);
   if (site.protocol !== 'https:' || site.hostname !== 'jhfmoon.github.io' ||
-      site.pathname !== '/MoonDog-Service-OS/web-preview/' || site.search || site.hash ||
+      site.pathname !== '/MoonDog-Service-OS-Baseline/web-preview/' || site.search || site.hash ||
       !VERSION.test(version || '') ||
       !SHA.test(sha256 || '')) fail('A trusted website and Stable package fingerprint are required.');
   const packageUrl = new URL('./packages/moondog-' + version + '.zip', site);
