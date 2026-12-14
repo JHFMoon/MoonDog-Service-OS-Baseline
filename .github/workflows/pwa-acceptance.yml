@@ -74,11 +74,20 @@ jobs:
         run: |
           set -euo pipefail
           cp -R distribution/site .pwa-pr-preview
+          bash scripts/prepare_distribution_vendor.sh .distribution-vendor
+          python3 scripts/verify_distribution_vendor.py .distribution-vendor
+          mkdir -p .pwa-pr-preview/web-preview/packages
+          python3 scripts/build_distribution.py --vendor-dir .distribution-vendor --output .pwa-pr-preview/web-preview/packages/moondog-0.10.17.zip
           python3 - .pwa-pr-preview "$EXPECTED_MAIN_SHA" <<'PY'
           import json, pathlib, sys
           root=pathlib.Path(sys.argv[1]); receipt=json.dumps({'mainSha':sys.argv[2]},sort_keys=True)+'\n'
           (root/'site-version.json').write_text(receipt,encoding='utf-8')
           (root/'web-preview/site-version.json').write_text(receipt,encoding='utf-8')
+          package=root/'web-preview/packages/moondog-0.10.17.zip'
+          manifest=json.loads(package.with_suffix('.manifest.json').read_text(encoding='utf-8'))
+          latest={'version':manifest['version'],'sha256':manifest['sha256'],
+            'asset':'https://github.com/JHFMoon/MoonDog-Service-OS-Baseline/releases/download/v0.10.17/Service-Operations-Dashboard.zip'}
+          (root/'latest.json').write_text(json.dumps(latest,sort_keys=True)+'\n',encoding='utf-8')
           PY
       - name: Test isolated public Chromium or Microsoft Edge installation
         shell: bash

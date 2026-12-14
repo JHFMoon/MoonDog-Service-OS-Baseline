@@ -19,14 +19,28 @@ test('version-pinned package URL requires HTTPS and trusted web-preview path',as
  const {verifiedSitePackageUrl} = await api();const hash=await sha(payload);
  assert.equal(verifiedSitePackageUrl({siteUrl:SITE,version:VERSION,sha256:hash}),
   SITE+'packages/moondog-'+VERSION+'.zip');
+ const loopback='http://127.0.0.1:4173/web-preview/';
+ assert.equal(verifiedSitePackageUrl({siteUrl:loopback,version:VERSION,sha256:hash}),
+  loopback+'packages/moondog-'+VERSION+'.zip','synthetic loopback is a separate test-only authority');
  for(const value of [
   {siteUrl:'http://jhfmoon.github.io/MoonDog-Service-OS-Baseline/web-preview/',version:VERSION,sha256:hash},
   {siteUrl:'https://evil.example/web-preview/',version:'../other',sha256:hash},
   {siteUrl:SITE+'?next=evil',version:VERSION,sha256:hash},
   {siteUrl:SITE,version:'0.10.17-beta.456',sha256:hash},
   {siteUrl:SITE,version:VERSION,sha256:'f'},
-  {siteUrl:'https://jhfmoon.github.io/other/',version:VERSION,sha256:hash}
+  {siteUrl:'https://jhfmoon.github.io/other/',version:VERSION,sha256:hash},
+  {siteUrl:'https://jhfmoon.github.io/MoonDog-Service-OS/web-preview/',version:VERSION,sha256:hash},
+  {siteUrl:'http://example.test:4173/web-preview/',version:VERSION,sha256:hash},
+  {siteUrl:'http://127.0.0.1/web-preview/',version:VERSION,sha256:hash}
  ])assert.throws(()=>verifiedSitePackageUrl(value),/trusted website|Stable package fingerprint/);
+});
+test('loopback candidate ZIP still requires exact origin, presence, and SHA-256',async()=>{
+ const {fetchVerifiedSitePackage,probeSitePackage}=await api();const hash=await sha(payload);
+ const site='http://127.0.0.1:4173/web-preview/',url=site+'packages/moondog-'+VERSION+'.zip';
+ assert.equal(await probeSitePackage({siteUrl:site,version:VERSION,sha256:hash,fetchImpl:async(_,opts)=>siteResponse(payload,{method:opts.method,url}),crypto:webcrypto}),true);
+ await assert.rejects(fetchVerifiedSitePackage({siteUrl:site,version:VERSION,sha256:hash,fetchImpl:async(_,opts)=>siteResponse(payload,{method:opts.method,url:'http://evil.test:4173/web-preview/packages/moondog-'+VERSION+'.zip'}),crypto:webcrypto}),/redirected/);
+ await assert.rejects(fetchVerifiedSitePackage({siteUrl:site,version:VERSION,sha256:hash,fetchImpl:async(_,opts)=>siteResponse(payload,{status:404,method:opts.method,url}),crypto:webcrypto}),/unavailable/);
+ await assert.rejects(fetchVerifiedSitePackage({siteUrl:site,version:VERSION,sha256:'0'.repeat(64),fetchImpl:async(_,opts)=>siteResponse(payload,{method:opts.method,url}),crypto:webcrypto}),/SHA-256/);
 });
 test('same-origin published ZIP is downloaded with no file picker and verified before use',async()=>{
  const {fetchVerifiedSitePackage,probeSitePackage}=await api();const hash=await sha(payload);

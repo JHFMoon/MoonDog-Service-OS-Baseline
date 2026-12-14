@@ -32,6 +32,10 @@ test("the PR workflow builds an isolated preview while publication proof stays o
  const workflow=fs.readFileSync(path.join(__dirname,"../.github/workflows/pwa-acceptance.yml"),"utf8");
  assert.match(workflow,/mode=isolated-pr/);
  assert.match(workflow,/cp -R distribution\/site \.pwa-pr-preview/);
+ assert.match(workflow,/prepare_distribution_vendor\.sh/);
+ assert.match(workflow,/verify_distribution_vendor\.py/);
+ assert.match(workflow,/build_distribution\.py --vendor-dir/);
+ assert.match(workflow,/web-preview\/packages\/moondog-0\.10\.17\.zip/);
  assert.match(workflow,/http:\/\/127\.0\.0\.1:4173\//);
  assert.match(workflow,/https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\//);
  assert.match(workflow,/github\.event_name != 'pull_request'/);
