@@ -22,24 +22,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0  # Complete ancestry is required by the trusted scope classifier
 
-      # A source-only runtime PR starts alongside the trusted package maker.
-      # A new packaged head cancels this obsolete run via PR concurrency.
-      # A missing/failed package still fails the strict preflight below.
-      - name: Probe package parity before trusted Beta reservation
-        id: beta-package-probe
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/preflight_beta_runtime.py
-      - name: Await superseding trusted package head (bounded)
-        if: github.event_name == 'pull_request' && steps.beta-package-probe.outcome == 'failure'
-        run: sleep 120
-      - name: Fail fast until trusted Beta package matches runtime
-        if: github.event_name == 'pull_request'
-        env:
-          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/preflight_beta_runtime.py
+      # The package under test is built below from this exact checked-out PR
+      # tree. Do not gate clean-install proof on the retired separate Beta
+      # package builder or a second same-PR workflow run.
 
       - name: Classify exact pull request change scope
         id: scope
@@ -123,7 +108,7 @@ jobs:
         run: |
           node scripts/smoke_overdrive.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html" ".clean-install-smoke/overdrive-proof"
 
-      - name: Install the verified Beta package and launch its runtime
+      - name: Verify the installed runtime from the exact candidate build
         if: steps.scope.outputs.scope != 'documentation'
         run: |
           node scripts/smoke_beta_package.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html"
