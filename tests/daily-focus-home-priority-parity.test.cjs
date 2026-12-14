@@ -67,8 +67,8 @@ test("Daily Walk and Home rank the same synthetic Open ROs in the same urgency o
     "the Home task selector must preserve the source-authoritative Daily Walk urgency order");
   assert.deepEqual(
     records.map(record => priority(record, today)),
-    [4, 3, 3, 2, 1, 0],
-    "the Daily Walk priority function derives order from verified urgency and source-question state"
+    [4, 3, 2.75, 2, 1, 0],
+    "explicit waiter/promised risks stay ahead of incomplete plans while verified question and date urgency remain ordered"
   );
   assert.deepEqual(
     homeTasks.slice().sort((a, b) => a.rank - b.rank).map(task => task.rank),
