@@ -769,7 +769,7 @@
       const time=validTime(management.reviewTime)?management.reviewTime:'';
       const next=allowedActions.has(task.title)?task.title:'Review assigned Open RO work';
       lines.push('',`Action ${index+1}`,`Next action: ${next}`,
-        `Owner: ${owner||'Owner needed'}`,
+        `Owner: ${owner||'Owner not shown'}`,
         `Follow-up: ${date?(time?`${date} ${time}`:`${date} (time not recorded)`):'Not recorded'}`);
       if(management.communication==='Needs update')lines.push('Customer update: Needs update');
     });
