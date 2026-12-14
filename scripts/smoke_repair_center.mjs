@@ -2,10 +2,11 @@
 // Real Chromium smoke of the public Repair Center UI with synthetic in-memory folders.
 // Never selects a real directory or accesses dealership records.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
+const { chromium } = createRequire(import.meta.url)("playwright");
 
 const arg = process.argv[2];
 if (!arg || !["--local", "--live"].includes(arg)) {

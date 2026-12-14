@@ -27,7 +27,12 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   "https://github.com/mozilla/pdf.js/releases/download/v5.6.205/pdfjs-5.6.205-dist.zip" \
   -o "$TMP/pdfjs.zip"
 printf '%s  %s\n' "0555ef47464e456125dcd0b9742cfa2aaed6d282e804e4dd1f1b99316b46ac00" "$TMP/pdfjs.zip" | sha256sum -c -
-unzip -q "$TMP/pdfjs.zip" -d "$TMP/pdfjs"
+python3 - "$TMP/pdfjs.zip" "$TMP/pdfjs" <<'PY'
+import pathlib,sys,zipfile
+archive=pathlib.Path(sys.argv[1]);destination=pathlib.Path(sys.argv[2])
+with zipfile.ZipFile(archive) as bundle:
+    bundle.extractall(destination)
+PY
 
 PDF_MAIN="$(find "$TMP/pdfjs" -type f -path '*/build/pdf.mjs' -print -quit)"
 PDF_WORKER="$(find "$TMP/pdfjs" -type f -path '*/build/pdf.worker.mjs' -print -quit)"
