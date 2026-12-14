@@ -357,7 +357,7 @@ test('tomorrow readiness identifies unconfirmed follow-up ownership and updates 
   assert.equal(getTomorrow(),undefined,'a future viable plan does not create a phantom carryover reminder');
 });
 
-test('local advisor handoff copies only generic action and explicitly recorded fields',()=>{
+test('local advisor handoff omits unvalidated owner text and copies only generic action and explicit fields',()=>{
   const ops=read('assets/daily-ops.js');
   const start=ops.indexOf('  function localAdvisorHandoffText(');
   const end=ops.indexOf('  async function publishMobilePage(',start);
@@ -375,10 +375,10 @@ test('local advisor handoff copies only generic action and explicitly recorded f
       reviewDate:'',reviewTime:'',communication:'',nextAction:'Private free text'}}};
   const text=context.format([explicit,unknown]);
   assert.match(text,/Next action: Update this customer/);
-  assert.match(text,/Owner: Synthetic Advisor/);
+  assert.match(text,/Owner: Owner needed/);
   assert.match(text,/Follow-up: 2026-10-14 14:30/);
   assert.match(text,/Customer update: Needs update/);
-  assert.match(text,/Owner: Not explicitly assigned/);
+  assert.equal(text.includes('Synthetic Advisor'),false,'manager-confirmed free-form owner is not a canonical roster label');
   assert.match(text,/Follow-up: Not recorded/);
   for(const secret of ['SYN-RO-42','SYN-RO-43','Synthetic Customer Name','Another Synthetic Customer','SYNTHETIC-VIN','Private free text','Do not copy this arbitrary text'])
     assert.equal(text.includes(secret),false,`clipboard payload excludes ${secret}`);

@@ -761,13 +761,15 @@
       'Check dispatch','Follow up on diagnosis','Review this RO']);
     const lines=['LOCAL ADVISOR HANDOFF','No customer names, RO numbers, VINs, or external message included.'];
     tasks.forEach((task,index)=>{
-      const management=task.record.management||{},owner=management.ownerAssignmentSource==='manager-confirmed'?
-        String(management.owner||'').trim():'';
+      const management=task.record.management||{};
+      // Owner text is editable operational data, not a safe display label. Until
+      // it is reconciled to the canonical advisor roster, never copy it out.
+      const owner='';
       const date=validDate(management.reviewDate)?management.reviewDate:'';
       const time=validTime(management.reviewTime)?management.reviewTime:'';
       const next=allowedActions.has(task.title)?task.title:'Review assigned Open RO work';
       lines.push('',`Action ${index+1}`,`Next action: ${next}`,
-        `Owner: ${owner||'Not explicitly assigned'}`,
+        `Owner: ${owner||'Owner needed'}`,
         `Follow-up: ${date?(time?`${date} ${time}`:`${date} (time not recorded)`):'Not recorded'}`);
       if(management.communication==='Needs update')lines.push('Customer update: Needs update');
     });
