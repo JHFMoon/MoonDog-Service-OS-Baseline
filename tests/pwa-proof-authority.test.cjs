@@ -33,6 +33,8 @@ test("fresh PWA proof configures the store through the existing guided setup for
  assert.match(source,/locator\('#setupStoreCode'\)/);
  assert.match(source,/locator\('#setupStoreSave'\)\.click\(\)/);
  assert.match(source,/getByRole\('button',\{name:'Advisor Performance',exact:true\}\)\.click\(\)/);
+ assert.match(source,/SAPR_PERIOD_START/);
+ assert.match(source,/SAPR_PERIOD_END/);
  const app=fs.readFileSync(path.join(__dirname,"../assets/app.js"),"utf8");
  assert.match(app,/setupStoreSave/);
  assert.match(app,/setupStoreSave\.addEventListener\("click",\(\)=>run\(saveSetupStoreIdentity\)\)/);

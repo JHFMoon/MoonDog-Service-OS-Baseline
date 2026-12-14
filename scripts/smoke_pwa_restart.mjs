@@ -13,6 +13,13 @@ const STORE_NAME=secondary?'SYNTHETIC Bravo Motors':'SYNTHETIC Alpha Motors';
 const STORE_CODE=secondary?'9002':'9001';
 const STORE_GROSS=secondary?0:500;
 const STORE_PACE=STORE_GROSS/8*22;
+const proofToday=new Date(),proofYear=proofToday.getUTCFullYear(),proofMonth=proofToday.getUTCMonth(),proofDay=proofToday.getUTCDate();
+const SAPR_PERIOD_START=new Date(Date.UTC(proofYear,proofMonth,1)).toISOString().slice(0,10);
+const SAPR_PERIOD_END=new Date(Date.UTC(proofYear,proofMonth,proofDay)).toISOString().slice(0,10);
+function weekdaysInRange(start,end){let total=0;for(let d=new Date(start+'T00:00:00Z');d<=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1))if(d.getUTCDay()!==0&&d.getUTCDay()!==6)total++;return total;}
+const SAPR_DAYS_COMPLETED=weekdaysInRange(SAPR_PERIOD_START,SAPR_PERIOD_END);
+const SAPR_MONTH_END=new Date(Date.UTC(proofYear,proofMonth+1,0)).toISOString().slice(0,10);
+const SAPR_DAYS_TOTAL=weekdaysInRange(SAPR_PERIOD_START,SAPR_MONTH_END);
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
 const proofMode=process.env.PROOF_MODE||'exact-main';
@@ -283,22 +290,23 @@ try{
   await page.waitForFunction(()=>document.querySelector('#setupStoreFeedback')?.textContent==='Dealership saved and verified.');
   assert.equal(await page.locator('#setupStoreName').inputValue(),STORE_NAME,'guided setup store name must survive its durable save');
   assert.equal(await page.locator('#setupStoreCode').inputValue(),STORE_CODE,'guided setup store code must survive its durable save');
-  await page.evaluate(async({name,code,gross})=>{
+  await page.evaluate(async({name,code,gross,periodStart,periodEnd,daysCompleted,daysTotal})=>{
    const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
    const root=await navigator.storage.getDirectory();
    const bucket=await root.getDirectoryHandle('MoonDog-PWA-v1');const stores=await bucket.getDirectoryHandle('stores');
    const store=await stores.getDirectoryHandle(pointer.storeId);const sys=await store.getDirectoryHandle('System Files');
    const ws=await sys.getDirectoryHandle('Workspace');const inbox=await ws.getDirectoryHandle('01 - DROP REPORTS HERE',{create:true});
-   const metrics=[['Days Completed 8 out of 22'],['Total Gross',gross,null,null,null,null,gross+200],['Total Revenue',1000,null,null,null,null,1400],['RO Count',5,null,null,null,null,7],['Hours per RO',2],['ELR',100]];
+   const titleDate=iso=>{const [year,month,day]=iso.split('-');return `${Number(month)}/${Number(day)}/${year}`;};
+   const metrics=[[`Days Completed ${daysCompleted} out of ${daysTotal}`],['Total Gross',gross,null,null,null,null,gross+200],['Total Revenue',1000,null,null,null,null,1400],['RO Count',5,null,null,null,null,7],['Hours per RO',2],['ELR',100]];
    const book=XLSX.utils.book_new();
    const benchmark=label=>[label,...Array.from({length:7},()=>[25,30,40,null,null]).flat()];
-   XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Service Advisor Performance From 11/01/2026 to 11/19/2026'],...metrics]),'Store');
+   XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([[`Service Advisor Performance From ${titleDate(periodStart)} to ${titleDate(periodEnd)}`],...metrics]),'Store');
    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Synthetic Advisor [101]'],...metrics]),'Advisor');
    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([[],['Tires','Brakes'],[],[],[],benchmark(code+' - '+name),benchmark('Synthetic Advisor [101]')]),'Controllables');
 
    const bytes=XLSX.write(book,{type:'array',bookType:'xlsx'});
    const f=await inbox.getFileHandle('synthetic-sapr.xlsx',{create:true});const writer=await f.createWritable();await writer.write(bytes);await writer.close();
-  },{name:STORE_NAME,code:STORE_CODE,gross:STORE_GROSS});
+  },{name:STORE_NAME,code:STORE_CODE,gross:STORE_GROSS,periodStart:SAPR_PERIOD_START,periodEnd:SAPR_PERIOD_END,daysCompleted:SAPR_DAYS_COMPLETED,daysTotal:SAPR_DAYS_TOTAL});
   await page.getByRole('button',{name:'Tools',exact:true}).click();
   await page.getByRole('button',{name:'Import or refresh data',exact:true}).click();
   const sourceBytes=await page.evaluate(async()=>{
@@ -312,7 +320,7 @@ try{
   const reviewCompleted=new Promise((resolve,reject)=>{finishReview=resolve;failReview=reject;});
   const reviewTimeout=setTimeout(()=>failReview(new Error('Expected explicit synthetic SAPR source review did not appear.')),10000);
   page.once('dialog',dialog=>{
-   acceptSyntheticSaprReview(dialog,{fileName:'synthetic-sapr.xlsx',storeName:STORE_NAME,storeCode:STORE_CODE})
+   acceptSyntheticSaprReview(dialog,{fileName:'synthetic-sapr.xlsx',storeName:STORE_NAME,storeCode:STORE_CODE,periodStart:SAPR_PERIOD_START,periodEnd:SAPR_PERIOD_END})
     .then(finishReview,failReview);
   });
   try{
