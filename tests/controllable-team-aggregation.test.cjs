@@ -18,6 +18,7 @@ const aggregate = production("  function controllableTeamStatus(", "  function m
 const additionalVins = production("  function additionalVinsNeeded(", "  function controllableLevel(", "additional controllable sales calculation");
 const nextWin = production("  function meetingNextWin(", "  const rawMeetingNextWin", "Meeting advisor next-win calculation");
 const meetingMetrics = production("  function meetingCurrentMetrics(", "  // Distinct triggers", "Meeting baseline metrics");
+const csiHelpers = production("  function currentCsiScoringWindow(", "  function latestCsiRefreshDate(", "verified current CSI survey selection");
 const context = vm.createContext({});
 vm.runInContext(levels + "\n" + aggregate + "\nthis.calculate = controllableTeamStatus;", context);
 const calculate = metrics => context.calculate(metrics);
@@ -95,12 +96,13 @@ test("Meeting baseline and TV scoreboard share incomplete controllable status", 
     currentCsiSurveys: () => [],
     npsSummary: () => ({}),
     localDateKey: () => "2026-09-30",
+    validCoverageDate: value => value,
     virObservationDate: () => "",
     sourceFreshness: () => ({ safeForCurrent: true, reportPeriodVerified: true }),
     verifiedMeetingCsiNps: () => null
   });
   vm.runInContext(
-    levels + "\n" + aggregate + "\n" + meetingMetrics + "\nthis.readBaseline = meetingCurrentMetrics;this.calculate = controllableTeamStatus;",
+    csiHelpers + "\n" + levels + "\n" + aggregate + "\n" + meetingMetrics + "\nthis.readBaseline = meetingCurrentMetrics;this.calculate = controllableTeamStatus;",
     baselineContext
   );
 

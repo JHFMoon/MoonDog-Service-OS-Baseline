@@ -66,7 +66,8 @@ test("valid historical CSI coverage remains source-period verified, not falsely 
 
 test("not-used source cannot certify a report period merely because a dated snapshot remains", () => {
   const item = {periodStart: "2026-10-01", periodEnd: "2026-10-31",
-    importedAt: "2026-11-02T15:00:00.000Z"};
+    saprDaysCompleted: 1, saprTotalDays: 22,
+    validation: {saprDaysVerified: true}, importedAt: "2026-11-02T15:00:00.000Z"};
   const notUsed = inspect("sapr", item, "not-used");
   assert.equal(notUsed.status, "not-used");
   assert.equal(notUsed.loaded, true);
