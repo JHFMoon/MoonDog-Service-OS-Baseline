@@ -80,7 +80,9 @@ jobs:
           python3 scripts/build_distribution.py --vendor-dir .distribution-vendor --output .pwa-pr-preview/web-preview/packages/moondog-0.10.17.zip
           python3 - .pwa-pr-preview "$EXPECTED_MAIN_SHA" <<'PY'
           import json, pathlib, sys
-          root=pathlib.Path(sys.argv[1]); receipt=json.dumps({'mainSha':sys.argv[2]},sort_keys=True)+'\n'
+          root=pathlib.Path(sys.argv[1])
+          stable_version=json.loads(pathlib.Path('updates/manifest.json').read_text(encoding='utf-8'))['stable']['version']
+          receipt=json.dumps({'mainSha':sys.argv[2],'stableVersion':stable_version},sort_keys=True)+'\n'
           (root/'site-version.json').write_text(receipt,encoding='utf-8')
           (root/'web-preview/site-version.json').write_text(receipt,encoding='utf-8')
           # Bind the synthetic browser install identity to this loopback origin;

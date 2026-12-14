@@ -246,7 +246,7 @@ jobs:
               'version': version, 'sha256': manifest['sha256'],
               'asset': f'https://github.com/{repo}/releases/download/v{version}/Service-Operations-Dashboard.zip'
           }, sort_keys=True) + '\n')
-          receipt = json.dumps({'mainSha': sha}, sort_keys=True) + '\n'
+          receipt = json.dumps({'mainSha': sha, 'stableVersion': version}, sort_keys=True) + '\n'
           (site / 'site-version.json').write_text(receipt)
           (site / 'web-preview/site-version.json').write_text(receipt)
           PY
