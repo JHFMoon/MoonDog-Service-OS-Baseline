@@ -13,6 +13,11 @@ assert.ok(start >= 0 && end > start && afterBaseline > end,
   "actual production Meeting-cycle selector and durable baseline exist");
 const production = app.slice(start, end);
 const productionBaseline = app.slice(end, afterBaseline);
+const verifiedCsiStart = app.indexOf("  function verifiedCurrentCsiSurveys(");
+const verifiedCsiEnd = app.indexOf("  function verifiedCsiNoResponses(", verifiedCsiStart);
+assert.ok(verifiedCsiStart >= 0 && verifiedCsiEnd > verifiedCsiStart,
+  "production verified CSI survey guard must be available");
+const verifiedCsi = app.slice(verifiedCsiStart, verifiedCsiEnd);
 
 const SYNTHETIC_ZERO = 0; // Explicitly synthetic source measurement, not a configured store target.
 const verified = () => ({ status: "current", safeForCurrent: true, reportPeriodVerified: true });
@@ -32,7 +37,7 @@ function fixture({sources=sourceSnapshots(), evidence={}, nps=null, controlsStat
     latestVerifiedMeetingSnapshot: () => sources.sapr || null,
     latestOperationalSnapshot: key => sources[key] || null,
     sourceFreshness: key => {
-      assert.ok(["sapr", "vir", "menu"].includes(key), "only applicable lineage checked");
+      assert.ok(["csi", "sapr", "vir", "menu"].includes(key), "only applicable lineage checked");
       seen.push(key);
       return evidence[key] || verified();
     },
@@ -49,7 +54,7 @@ function fixture({sources=sourceSnapshots(), evidence={}, nps=null, controlsStat
     now: () => "2026-10-20T20:00:00.000Z",
     stamp: () => "synthetic"
   });
-  vm.runInContext(production + (persisted ? productionBaseline : "") +
+  vm.runInContext(verifiedCsi + "\n" + production + (persisted ? productionBaseline : "") +
     "\nthis.getMetrics = meetingCurrentMetrics;" +
     (persisted ? "\nthis.persistBaseline = ensureMeetingCycleBaseline;" : ""), ctx);
   return {ctx, model, seen, writes, history, metrics: () => ctx.getMetrics()};
@@ -64,7 +69,7 @@ test("real Meeting baseline selector preserves verified zero and nonzero from al
   assert.equal(m.menuPenetration.value, 55);
   assert.equal(m.mediaViewed.value, 0, "true SAPR zero is not unknown");
   assert.equal(m.controllables.value, 0);
-  assert.deepEqual(f.seen.sort(), ["menu", "sapr", "vir"]);
+  assert.deepEqual(f.seen.sort(), ["csi", "menu", "sapr", "vir"]);
   assert.equal(m.vir.period, "vir-observed:2026-10-20");
   assert.equal(m.menuPresentation.period, "menu:2026-10-19");
 });
@@ -106,7 +111,7 @@ test("absent source does not create a fabricated baseline or require a lineage l
   const m = f.metrics();
   for (const key of ["vir","menuPresentation","menuPenetration","mediaViewed","controllables"])
     assert.equal(m[key].value, null);
-  assert.deepEqual(f.seen, [], "no source means no need to inspect a phantom source");
+  assert.deepEqual(f.seen, ["csi"], "absent operational sources skip their lineage checks while the independent CSI family remains available");
 });
 
 test("source snapshots are read-only and nonnumeric values never become verified zeros", () => {
