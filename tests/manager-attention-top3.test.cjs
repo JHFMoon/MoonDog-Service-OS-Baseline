@@ -356,3 +356,35 @@ test('tomorrow readiness identifies unconfirmed follow-up ownership and updates 
   record.management.communication='Updated';
   assert.equal(getTomorrow(),undefined,'a future viable plan does not create a phantom carryover reminder');
 });
+
+test('local advisor handoff copies only generic action and explicitly recorded fields',()=>{
+  const ops=read('assets/daily-ops.js');
+  const start=ops.indexOf('  function localAdvisorHandoffText(');
+  const end=ops.indexOf('  async function publishMobilePage(',start);
+  assert.ok(start>=0&&end>start,'production local handoff formatter exists');
+  const context=vm.createContext({MoonDogFreshness:{validDateKey:value=>/^2026-10-\d{2}$/.test(value)}});
+  vm.runInContext(ops.slice(start,end)+';this.format=localAdvisorHandoffText;',context);
+  const explicit={type:'ro',title:'Update this customer',record:{
+    id:'SYN-RO-42',ro:'SYN-RO-42',customer:'Synthetic Customer Name',vin:'SYNTHETIC-VIN',
+    management:{owner:'Synthetic Advisor',ownerAssignmentSource:'manager-confirmed',
+      reviewDate:'2026-10-14',reviewTime:'14:30',communication:'Needs update',
+      nextAction:'Do not copy this arbitrary text'}}};
+  const unknown={type:'ro',title:'Untrusted title with customer identifier SYN-RO-42',record:{
+    id:'SYN-RO-43',ro:'SYN-RO-43',customer:'Another Synthetic Customer',
+    management:{owner:'Source Writer',ownerAssignmentSource:'source-writer',
+      reviewDate:'',reviewTime:'',communication:'',nextAction:'Private free text'}}};
+  const text=context.format([explicit,unknown]);
+  assert.match(text,/Next action: Update this customer/);
+  assert.match(text,/Owner: Synthetic Advisor/);
+  assert.match(text,/Follow-up: 2026-10-14 14:30/);
+  assert.match(text,/Customer update: Needs update/);
+  assert.match(text,/Owner: Not explicitly assigned/);
+  assert.match(text,/Follow-up: Not recorded/);
+  for(const secret of ['SYN-RO-42','SYN-RO-43','Synthetic Customer Name','Another Synthetic Customer','SYNTHETIC-VIN','Private free text','Do not copy this arbitrary text'])
+    assert.equal(text.includes(secret),false,`clipboard payload excludes ${secret}`);
+  assert.equal(context.format([{type:'report'}]),'','no Open RO tasks produce no handoff payload');
+  const ui=ops.slice(ops.indexOf('  function renderHome('),ops.indexOf('  // #58-03:'));
+  assert.match(ui,/Copy advisor handoff/);
+  assert.ok(ui.includes('navigator.clipboard.writeText(handoffText)'));
+  assert.match(ui,/No message was sent/);
+});

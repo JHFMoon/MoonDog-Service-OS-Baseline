@@ -748,6 +748,31 @@
       String(a.deadline||'9999').localeCompare(String(b.deadline||'9999'))||String(a.id).localeCompare(String(b.id)))
       .filter((item,index,items)=>items.findIndex(other=>other.id===item.id)===index).slice(0,3);
   }
+  function localAdvisorHandoffText(items){
+    const tasks=(Array.isArray(items)?items:[]).filter(item=>item?.type==='ro'&&item.record).slice(0,3);
+    if(!tasks.length)return '';
+    const validDate=value=>typeof value==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(value)&&
+      globalThis.MoonDogFreshness?.validDateKey?.(value)===true;
+    const validTime=value=>typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    const allowedActions=new Set(['Resolve this RO question','Follow up on this commitment',
+      'Keep this commitment today','Update this customer','Check this waiter','Review this comeback',
+      'Unblock this RO','Review this 2+ day RO and assign a next step',
+      'Complete the 5+ day RO action plan','Follow up on parts','Follow up on approval',
+      'Check dispatch','Follow up on diagnosis','Review this RO']);
+    const lines=['LOCAL ADVISOR HANDOFF','No customer names, RO numbers, VINs, or external message included.'];
+    tasks.forEach((task,index)=>{
+      const management=task.record.management||{},owner=management.ownerAssignmentSource==='manager-confirmed'?
+        String(management.owner||'').trim():'';
+      const date=validDate(management.reviewDate)?management.reviewDate:'';
+      const time=validTime(management.reviewTime)?management.reviewTime:'';
+      const next=allowedActions.has(task.title)?task.title:'Review assigned Open RO work';
+      lines.push('',`Action ${index+1}`,`Next action: ${next}`,
+        `Owner: ${owner||'Not explicitly assigned'}`,
+        `Follow-up: ${date?(time?`${date} ${time}`:`${date} (time not recorded)`):'Not recorded'}`);
+      if(management.communication==='Needs update')lines.push('Customer update: Needs update');
+    });
+    return lines.join('\n');
+  }
   async function publishMobilePage(interactive=false){
     if(!model.root||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==model.root)return {status:'not-connected'};
     if(state.mobile.busy){state.mobile.pending=true;return {status:'busy'};}
@@ -1148,6 +1173,18 @@
       if(task.type==='report')await api.recordRefresh(task.source,'not-now');
       else await log('deferred',task,{until:engine.deferUntil(task,state.events,now()),fingerprint:task.fingerprint});
       await selectNext();})));focus.append(footer);
+    const handoffText=localAdvisorHandoffText(top);
+    if(handoffText){
+      const handoff=document.createElement('section');handoff.className='daily-handoff card';
+      handoff.setAttribute('aria-labelledby','dailyHandoffTitle');
+      const title=document.createElement('h3');title.id='dailyHandoffTitle';title.textContent='Advisor handoff · local copy';
+      const note=document.createElement('p');note.textContent='Copies the selected Open RO actions only. Customer and RO identifiers stay out; nothing is sent.';
+      const copy=button('Copy advisor handoff',async()=>{
+        try{if(!navigator.clipboard?.writeText)throw new Error('Clipboard unavailable');await navigator.clipboard.writeText(handoffText);say('Advisor handoff copied locally. No message was sent.');}
+        catch(_){say('Could not copy the advisor handoff in this browser. Nothing was sent.');}
+      },'secondary');
+      handoff.append(title,note,copy);host.append(handoff);
+    }
     renderOtherPriorities(task,host);
     if(pulse)host.append(pulse);
     renderManagerEvidence(host);
