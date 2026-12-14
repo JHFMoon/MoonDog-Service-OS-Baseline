@@ -13,6 +13,10 @@ const commitEnd=app.indexOf("  async function savePasteLearningRule(",commitStar
 assert.ok(diffStart>0&&diffEnd>diffStart&&commitStart>diffEnd&&commitEnd>commitStart);
 const diffSource=app.slice(diffStart,diffEnd);
 const commitSource=app.slice(commitStart,commitEnd);
+const busyStart=app.indexOf("  let intakeOperationEpoch=");
+const busyEnd=app.indexOf("  async function sourceFileHandle(",busyStart);
+assert.ok(busyStart>=0&&busyEnd>busyStart,"production import-busy epoch helpers exist");
+const importBusySource=app.slice(busyStart,busyEnd);
 const fastPath=String.raw`      // After the shared lock has verified current durable state, a fully
       // unchanged partial import has nothing to merge, back up, or redraw.
       // Retain the same eligibility, identity and concurrent-Workspace gates.
@@ -41,7 +45,7 @@ function makeHarness(source,count=2100,options={}){
     addHistory:async()=>{calls.history++;},markSupervisorWorkbookStale:async()=>{},
     renderAll:()=>{calls.renders++;},now:()=>new Date("2026-10-12T12:01:00.000Z").toISOString(),
     recordDiagnostic:()=>{},STATE_PATH:["data","current-state.json"],pastePreview:null};
-  vm.runInNewContext(diffSource+"\n"+source+"\nthis.commit=commitPasteLearning;",cx);
+  vm.runInNewContext(importBusySource+"\n"+diffSource+"\n"+source+"\nthis.commit=commitPasteLearning;",cx);
   function resetPreview(){
     const diff=cx.pasteDiff({records:incoming,issues:[]});
     cx.pastePreview={nonce:"synthetic-reviewed",root,updatedAt:model.state.updatedAt,
