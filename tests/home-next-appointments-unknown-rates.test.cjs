@@ -13,6 +13,8 @@ function code(start, end, label) {
 }
 const selector = code("  function latestNextAppointmentsSnapshot(",
   "  function effectiveOperationalCoverageDate(", "Next Appointments selector");
+const verifiedCsi = code("  function verifiedCurrentCsiSurveys(",
+  "  function verifiedCsiNoResponses(", "verified CSI survey guard");
 const renderer = code("  function renderOverviewIntelligence() {",
   "  const renderOverviewIntelligenceBase=renderOverviewIntelligence;", "Home renderer");
 
@@ -58,6 +60,7 @@ function home(item) {
     managerAttentionRequests: () => [],
     trendCoverageAudit: () => ({}),
     currentCsiSurveys: () => ({}),
+    currentCsiScoringWindow: () => ({ start: "2026-11-01", end: "2026-11-02" }),
     latestCsiRefreshDate: () => "",
     npsSummary: () => ({ responses: 0 }),
     reportNeeds: () => ({}),
@@ -67,7 +70,7 @@ function home(item) {
     performanceFormat: x => String(x),
     shortDate: x => String(x || "—")
   });
-  vm.runInContext(selector + "\n" + renderer +
+  vm.runInContext(selector + "\n" + verifiedCsi + "\n" + renderer +
     "\nthis.renderActualHome=renderOverviewIntelligence;", ctx);
   assert.doesNotThrow(() => ctx.renderActualHome());
   return { summary: flatten(ui.nextAppointmentsSummary), coverage: ui.nextAppointmentsCoverage.textContent };
