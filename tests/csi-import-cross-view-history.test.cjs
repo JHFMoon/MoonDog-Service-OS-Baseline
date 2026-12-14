@@ -22,6 +22,8 @@ const lineageHelper=extract("  function sourceLineageLabel(evidence) {","  funct
 const home=extract("  function renderOverviewIntelligence() {","  const renderOverviewIntelligenceBase=renderOverviewIntelligence","Home renderer");
 const meeting=extract("  function meetingAdvisorTv(","  function renderMeetingArenaStore(","Meeting renderer");
 const reportedSaprDays=extract("  function validReportedSaprDays(","  function performancePlan(","SAPR date validation");
+const scoringWindow=extract("  function currentCsiScoringWindow(","  function verifiedCurrentCsiSurveys(");
+const verifiedCsi=extract("  function verifiedCurrentCsiSurveys(","  function verifiedCsiNoResponses(");
 
 function node(){
   return {textContent:"",className:"",children:[],
@@ -68,7 +70,7 @@ test("synthetic CSI import keeps period and lineage aligned through durable stor
     removeSourceEntry:async()=>{},renderAll:()=>{},renderMeeting:()=>{},
     currentCsiSurveys:()=>model.operationalMetrics.csi.surveys,
     latestCsiRefreshDate:()=>model.operationalMetrics.csi.lastSuccessfulRefreshDate,
-    sourceFreshness:key=>({key,safeForCurrent:true,status:"current",
+    sourceFreshness:key=>({key,safeForCurrent:true,reportPeriodVerified:model.operationalMetrics.csi.imports.at(-1)?.scopeVerified===true,status:"current",
       sourceTimestamp:model.operationalMetrics.csi.lastSuccessfulRefreshAt,
       periodEnd:model.operationalMetrics.csi.imports.at(-1)?.scopeEnd||""}),
     sourceStatusLabel:()=>"CURRENT",
@@ -87,7 +89,7 @@ test("synthetic CSI import keeps period and lineage aligned through durable stor
     compactMoney:value=>"$"+String(Math.round(value/1000))+"K",
     meetingEscape:value=>String(value),console
   });
-  vm.runInContext(digestHelper+"\n"+reportedSaprDays+"\n"+ingestion+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
+  vm.runInContext(digestHelper+"\n"+reportedSaprDays+"\n"+scoringWindow+"\n"+verifiedCsi+"\n"+ingestion+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
     "\nthis.importCsiFile=importCsiFile;this.npsSummary=npsSummary;this.csiMetricEvidence=csiMetricEvidence;"+
     "this.renderHome=renderOverviewIntelligence;this.renderMeetingView=meetingAdvisorTv;",context);
 
@@ -142,11 +144,14 @@ test("synthetic CSI import keeps period and lineage aligned through durable stor
 
   assert.equal(summary.responses,1);
   assert.equal(summary.nps,100);
-  assert.equal(lineage.period,"2026-10-01 through 2026-10-06");
+  assert.equal(lineage.period,"Scoring window: 2026-10-01 through 2026-10-07");
   assert.equal(lineage.source,"Dealer Dashboard CSI");
-  assert.match(homeCoverage,/2026-10-01 through 2026-10-06/);
+  assert.match(homeCoverage,/Scoring window: 2026-10-01 through 2026-10-07/);
+  assert.match(homeCoverage,/verified period through 2026-10-06/,
+    "the visible CSI scoring window stays distinct from the source-reported period");
   assert.match(homeCoverage,/refreshed 2026-10-07/);
-  assert.match(homeCoverage,/verified Pulse responses/);
+  assert.match(homeSummary,/Responses\s+1/,
+    "the current verified survey remains visible as one response");
   assert.match(homeSummary,/100/);
   assert.equal(meetingEvidenceCalls.length,1);
   assert.equal(meetingEvidenceCalls[0].input,summary);
