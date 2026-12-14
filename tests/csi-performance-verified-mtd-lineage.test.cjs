@@ -17,6 +17,7 @@ function part(first, last) {
 const source = part("  function sourceFreshness(", "  function metricDependencyEvidence(");
 const dates = part("  function validCoverageDate(", "  function coverageTimestamp(");
 const csiPeriod = part("  function csiReportedPeriod(", "  function verifiedVirSourceObservationDate(");
+const scoringWindow = part("  function currentCsiScoringWindow(", "  function currentCsiSurveys(");
 const currentCsiSelector = part("  function currentCsiSurveys(", "  function latestCsiRefreshDate(");
 const trendPoints = part("  function trendPoints(", "  function availableTrendMeasures(");
 const trendSummary = part("  function trendSummary(", "  function trendScale(");
@@ -43,7 +44,7 @@ function harness(imports, surveys={"SYN-CSI-01":item},csiPeriodStart="") {
       responses: Object.values(entries).length
     })
   });
-  vm.runInContext(dates + "\n" + csiPeriod + "\n" + currentCsiSelector + "\n" + source + "\n" +
+  vm.runInContext(dates + "\n" + csiPeriod + "\n" + scoringWindow + "\n" + currentCsiSelector + "\n" + source + "\n" +
     trendPoints + "\n" + trendSummary +
     "\nthis.points=trendPoints;this.summary=trendSummary;this.currentSurveys=currentCsiSurveys;",ctx);
   return {
