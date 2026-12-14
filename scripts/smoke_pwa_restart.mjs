@@ -276,7 +276,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
  await settledSnapshot(page);
  if(process.env.PWA_SAPR==='1'){
-  await page.getByRole('button',{name:'Open Store settings',exact:true}).click();
+  await page.locator('button[data-view="settings"]').click();
   async function saveField(id,value,select=false){
    if(select)await page.locator(id).selectOption(value);else await page.locator(id).fill(value);
    await page.locator(id).dispatchEvent('change');await page.locator('#storeBrand').focus();

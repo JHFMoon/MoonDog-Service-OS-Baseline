@@ -28,6 +28,12 @@ test("PWA proof observes only its mode-specific site receipt and Baseline packag
  assert.equal(check("https://evil.example/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/manifest.json","https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/","exact-main"),false);
 });
 
+test("installed PWA proof opens the existing Settings navigation entry",()=>{
+ assert.match(source,/locator\('button\[data-view="settings"\]'\)/);
+ const html=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
+ assert.match(html,/data-view="settings">Settings<\/button>/);
+});
+
 test("the PR workflow builds an isolated preview while publication proof stays on Pages",()=>{
  const workflow=fs.readFileSync(path.join(__dirname,"../.github/workflows/pwa-acceptance.yml"),"utf8");
  assert.match(workflow,/mode=isolated-pr/);
