@@ -277,7 +277,10 @@ function connectActions(pendingRoot, replacement) {
   const events = [];
   const context = vm.createContext({
     model: {pendingRoot},
+    connectedNativeRoot: null,
+    authorityRevalidationTimer: null,
     workspaceConnectionBusy: false,
+    scheduleAuthorityRevalidation() {},
     window: {showDirectoryPicker: async () => { events.push("picker"); return replacement; }},
     __moondogDailyUI: {confirmWorkspaceChange: () => true},
     writeAuthority: {reason: "NO_WORKSPACE"},
