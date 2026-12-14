@@ -13,6 +13,7 @@ function slice(start,end,label){
   return app.slice(a,b);
 }
 const reportNeeds=slice("  function reportNeeds(","  function latestSupplementalFamily(","report readiness");
+const verifiedCsi=slice("  function verifiedCurrentCsiSurveys(","  function verifiedCsiNoResponses(","verified CSI survey guard");
 const managerAttention=slice("  function managerAttentionRequests(","  function priorMonthKey(","manager actions");
 const renderStart="  function renderOverviewIntelligence() {";
 const renderEnd="    renderTrendCoverageSummary(coverageAudit);renderPreviousMonthTotals();";
@@ -40,7 +41,8 @@ test("Home evaluates one shared source-health audit and raises no actions for un
     renderTrendCoverageSummary:audit=>{renderedAudit=audit;},renderPreviousMonthTotals(){},
     sourceLineageLabel:()=>"Synthetic source unused",Date,Array,Object,String,Boolean,JSON,console
   });
-  vm.runInContext(reportNeeds+"\n"+managerAttention+"\n"+renderHome+
+  context.currentCsiScoringWindow=()=>({start:"2026-12-01",end:"2026-12-07"});
+  vm.runInContext(verifiedCsi+"\n"+reportNeeds+"\n"+managerAttention+"\n"+renderHome+
     "\nthis.renderHome=renderOverviewIntelligence;",context);
 
   context.renderHome();
