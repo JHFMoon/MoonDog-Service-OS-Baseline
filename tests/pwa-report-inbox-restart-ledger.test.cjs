@@ -27,7 +27,7 @@ function connectedSession({savedAutoImport=null,store='SYNTHETIC A'}={}){
  const folderWatch={timer:null,busy:false,state:'ON',message:'',lastChecked:'',
   pending:new Map([[relativePath,{signature,confirmations:1,firstSeenAt:'2026-11-20T15:00:00Z'}]])};
  const imports=[],ledgerWrites=[];let interruptNext=false;
- const context=vm.createContext({
+ const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
   model,folderWatch,Map,Set,Object,Array,Promise,String,Boolean,JSON,Date,Uint8Array,Error,console:{warn(){}},
   writeAuthority:{canWrite:true},workspaceConnectionBusy:false,workspaceRecoveryBusy:false,
   postConnectionScanBusy:false,dailyImportBusy:false,appointmentImportBusy:false,

@@ -96,7 +96,7 @@ test("bounded authority retries recover transient failures without an implicit p
   const timers=new Map(),delays=[],listeners={window:{},document:{}};
   let next=1,calls=0,permissionRequests=0,watchRestarts=0,reason="WORKSPACE_BUSY",writable=false;
   const root={id:"saved-workspace"};
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{connectionState:"CONNECTED",root:{isSameEntry:async()=>true}},
     operationalRoot:async handle=>handle,
     connectedNativeRoot:root,authorityRevalidationExhausted:false,workspaceConnectionBusy:false,authorityRevalidationRunning:false,
@@ -122,7 +122,7 @@ test("automatic validation never runs through a pending transaction or interrupt
   const end=app.indexOf("  ui.worksheetOrderSettings.addEventListener",start);
   for(const reason of ["PENDING_TRANSACTION","INTERRUPTED_RESTORE"]){
     const timers=new Map();
-    const context={
+    const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{connectionState:"CONNECTED",root:{isSameEntry:async()=>true}},
     operationalRoot:async handle=>handle,
       connectedNativeRoot:{},authorityRevalidationExhausted:false,workspaceConnectionBusy:false,authorityRevalidationRunning:false,
@@ -143,7 +143,7 @@ test("page focus immediately revalidates a restored permission without requestin
   const timers=new Map(),listeners={window:{},document:{}},delays=[];
   let next=1,reason="PERMISSION_REQUIRED",writable=false,calls=0;
   const root={id:"persisted-handle"};
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{connectionState:"CONNECTED",root:{isSameEntry:async()=>true}},
     operationalRoot:async handle=>handle,
     connectedNativeRoot:root,authorityRevalidationExhausted:false,workspaceConnectionBusy:false,authorityRevalidationRunning:false,
@@ -170,7 +170,8 @@ test("refresh and browser restart reuse the saved handle and query permission wi
   assert.ok(start>=0&&end>start,"extract production saved-handle restoration");
   const handle={kind:"directory",name:"Synthetic Workspace",queryPermission:async()=>"granted"};
   let used=null,ask=null,queries=0,requestCalls=0;
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+    workspaceConnectionBusy:false,
     window:{showDirectoryPicker(){throw Error("restoring a saved handle must not open a picker");},indexedDB:{}},
     indexedDB:{},model:{pendingRoot:null},ui:{homeConnect:{textContent:""}},
     recallRoot:async()=>handle,
@@ -195,7 +196,7 @@ test("production connection keeps the saved handle when a transient snapshot rea
   assert.ok(start>=0&&end>start,"extract the production Workspace connection path");
   const handle={kind:"directory",name:"Synthetic Workspace"};
   let reads=0;
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{pendingRoot:handle,root:null,applicationRoot:null,state:{},appointments:{},performance:{},operationalMetrics:{},meetingCycle:{},assignNext:{},autoImport:{},recovery:{}},
     // Actual connection code requests fresh root-independent fallback snapshots.
     newWorkspaceSnapshot:key=>key==="state"?{records:[],closedRecords:[]}:{},
@@ -227,7 +228,7 @@ test("explicit Retry saved folder schedules bounded recovery after a transient O
   const handle={kind:"directory",name:"Synthetic Workspace"},stagedRoot={kind:"synthetic-staged-root"};
   const model={pendingRoot:handle,root:stagedRoot,applicationRoot:handle,workspaceConnectionCommittedRoot:null};
   let retries=0,scheduled=null,permissionPrompts=0,writeEnabled=true,cleared=[];
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     model,connectedNativeRoot:handle,
     window:{showDirectoryPicker(){permissionPrompts++;throw Error("saved-handle retry must not open a new folder picker");}},
@@ -257,7 +258,7 @@ test("non-transient saved reconnect failure revokes staged write authority and r
   const model={pendingRoot:handle,root:stagedRoot,applicationRoot:handle,workspaceConnectionCommittedRoot:null};
   let next=1,writeEnabled=true,disabled=0,stopped=0;
   const timers=new Map(),messages=[];
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,connectedNativeRoot:handle,authorityRevalidationExhausted:false,
     writeAuthority:{reason:"READY",disable(){writeEnabled=false;disabled++;}},
     setTimeout:(fn,delay)=>{const id=next++;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),
@@ -288,7 +289,7 @@ test("saved-folder reconnection retries transient OneDrive failures with the sam
   const timers=new Map(),delays=[],connectionErrors=[];
   let next=1,attempts=0,permissionRequests=0;
   const model={pendingRoot:handle,root:null,workspaceConnectionCommittedRoot:null};
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,ui:{backupRecoverySection:{scrollIntoView(){}}},
     writeAuthority:{reason:"WORKSPACE_BUSY",disable(){}},
     stopFolderWatch(){},
@@ -317,7 +318,7 @@ test("failed non-transient reconnect revokes write access, stops Report Inbox Wa
   const stagedRoot={name:"Uncommitted Workspace"},actions=[],timers=new Map();
   let authorityWritable=true;
   const model={pendingRoot:handle,root:stagedRoot,applicationRoot:handle,workspaceConnectionCommittedRoot:null};
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,ui:{backupRecoverySection:{scrollIntoView(){}}},
     writeAuthority:{reason:"READY",get canWrite(){return authorityWritable;},disable(){authorityWritable=false;actions.push("disabled");}},
     stopFolderWatch:reason=>actions.push("watch stopped: "+reason),
@@ -353,7 +354,7 @@ test("a recovered read-only Workspace restarts Report Inbox Watch after durable 
   assert.ok(start>0&&end>start,"production read-only revalidation scheduler must be present");
   const root={name:"Synthetic Workspace"},timers=new Map(),events=[];
   let next=0,canWrite=false;
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{connectionState:"CONNECTED",root:{isSameEntry:async()=>true}},
     operationalRoot:async handle=>handle,
     connectedNativeRoot:root,workspaceConnectionBusy:false,authorityRevalidationRunning:false,
@@ -382,7 +383,7 @@ test("saved-folder retries are bounded and preserve the handle after persistent 
   const handle={kind:"directory",name:"Synthetic Workspace"},timers=new Map(),delays=[],messages=[];
   let next=1,attempts=0;
   const model={pendingRoot:handle,root:null,workspaceConnectionCommittedRoot:null};
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,ui:{backupRecoverySection:{scrollIntoView(){}}},
     writeAuthority:{reason:"WORKSPACE_BUSY",disable(){}},
     stopFolderWatch(){} ,
@@ -409,7 +410,7 @@ test("explicit Restore editing resets exhausted OneDrive retry budget and reuses
   const handle={kind:"directory",name:"Synthetic Workspace"};
   const cancelled=[];
   let connected=0,pickers=0;
-  const context={
+  const context={manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{pendingRoot:handle},
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     window:{showDirectoryPicker:()=>{pickers++;throw Error("Must reuse the retained handle");}},

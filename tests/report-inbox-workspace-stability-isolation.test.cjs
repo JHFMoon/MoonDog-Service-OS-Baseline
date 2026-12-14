@@ -24,7 +24,7 @@ function harness({holdPermission=false}={}){
   let resolvePermission,notifyPermission;
   const permissionGate=new Promise(resolve=>{resolvePermission=resolve;});
   const permissionStarted=new Promise(resolve=>{notifyPermission=resolve;});
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,folderWatch,writeAuthority:{canWrite:true},workspaceConnectionBusy:false,
     workspaceRecoveryBusy:false,postConnectionScanBusy:false,dailyImportBusy:false,
     appointmentImportBusy:false,folderWatchEnabled:()=>true,REPORT_INBOX:"Report Inbox",

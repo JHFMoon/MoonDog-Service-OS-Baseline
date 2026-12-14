@@ -38,7 +38,7 @@ function historyHarness(root, readEntries) {
   const model = {root, connectionState:"CONNECTED", workspaceConnectionCommittedRoot:root};
   const state = {history:[], events:[], searchToken:0, loadedRoot:null, loading:false, busy:false, current:null, editing:false};
   const api = {readEntries: location => readEntries(location, model.root)};
-  const context = vm.createContext({model,state,api,Promise,setTimeout,queueMicrotask});
+  const context = vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,model,state,api,Promise,setTimeout,queueMicrotask});
   vm.runInContext(loader + "\nthis.loadHistory=loadHistory;", context);
   return {context,model,state,api};
 }
@@ -246,7 +246,7 @@ test("connection completion publishes its root only after reconciliation settles
   const code=extract(app,"  async function postConnectReconciliation(","  async function connect() {");
   const B={name:"Fake-B"}, gate=deferred(),signals=[];
   const model={root:B,recovery:{},workspaceConnectionCommittedRoot:null};
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,RECOVERY_PATH:["data","recovery.json"], now:()=>42,
     writeJson:async()=>gate.promise,
     setConnectionState:s=>signals.push(s),
@@ -327,7 +327,7 @@ test("new root synchronously revokes A Home task and search controls", async () 
 test("overlapping connection attempts serialize across restore and manual switching", async () => {
   const code=extract(app,"  let workspaceConnectionBusy=false;","  async function completeWorkspaceConnection(handle, ask) {");
   const gate=deferred(),calls=[];
-  const context=vm.createContext({completeWorkspaceConnection:async(handle)=>{
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,completeWorkspaceConnection:async(handle)=>{
     calls.push(handle);
     if(handle==="Fake-B")await gate.promise;
     return handle;
@@ -347,13 +347,13 @@ test("rejected overlapping manual switch preserves active connection write autho
   const A={name:"Fake-A"}, B={name:"Fake-B"}, C={name:"Fake-C"};
   const gate=deferred(),calls=[];
   const writeAuthority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     completeWorkspaceConnection:async handle=>{
       calls.push(handle.name);
       if(handle===B)await gate.promise;
       return handle;
     },
-    model:{root:A,pendingRoot:null},
+    model:{root:A,pendingRoot:null},connectedNativeRoot:A,scheduleAuthorityRevalidation:()=>{},
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     window:{showDirectoryPicker:async()=>C},
     writeAuthority,
@@ -378,8 +378,8 @@ test("rejected overlapping manual switch preserves active connection write autho
 test("ordinary folder-connection failure still disables write authority", async () => {
   const model={root:{name:"Fake-A"},pendingRoot:null};
   const writeAuthority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
-    model,writeAuthority,
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+    connectedNativeRoot:model.root,workspaceConnectionBusy:false,model,writeAuthority,
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     window:{showDirectoryPicker:async()=>({name:"Fake-B"})},
     finishConnection:async()=>{throw new Error("Synthetic permission failure");},
@@ -394,7 +394,7 @@ test("ordinary folder-connection failure still disables write authority", async 
 test("busy saved-folder restore does not show a false permission-required error", async () => {
   const A={name:"Fake-A"},pending={name:"Fake-B"};
   const states=[],writeAuthority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{root:A,pendingRoot:pending},
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     window:{showDirectoryPicker:async()=>pending},
@@ -412,7 +412,7 @@ test("busy saved-folder restore does not show a false permission-required error"
 test("saved-folder read failure retains the handle and reports connection failure, not permission failure", async () => {
   const pending={name:"Fake-B"},states=[],messages=[];
   const writeAuthority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{root:null,pendingRoot:pending},
     __moondogDailyUI:{confirmWorkspaceChange:()=>true},
     window:{showDirectoryPicker:async()=>pending},
@@ -434,8 +434,8 @@ test("delayed essential hydration fails closed and keeps its saved folder retrya
   const pending={name:"Synthetic Workspace",kind:"directory",queryPermission:async()=>"granted"},states=[];
   const model={root:null,pendingRoot:null};
   const authority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
-    model,__scheduledRetries:[],window:{showDirectoryPicker:()=>{},indexedDB:{}},
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+    workspaceConnectionBusy:false,model,__scheduledRetries:[],window:{showDirectoryPicker:()=>{},indexedDB:{}},
     recallRoot:async()=>pending,permission:async()=>"granted",
     finishConnection:async()=>{await Promise.resolve();throw Object.assign(new Error("Synthetic delayed durable read"),{name:"NotReadableError"});},
     recordDiagnostic:async()=>{},writeAuthority:authority,
@@ -457,8 +457,8 @@ test("a later saved-folder retry can recover after delayed essential-file hydrat
   const states=[],calls=[];
   const model={root:null,pendingRoot:null};
   const authority={canWrite:true,disableCalls:0,disable(){this.disableCalls++;this.canWrite=false;}};
-  const context=vm.createContext({
-    model,__scheduledRetries:[],window:{showDirectoryPicker:()=>{},indexedDB:{}},
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+    workspaceConnectionBusy:false,model,__scheduledRetries:[],window:{showDirectoryPicker:()=>{},indexedDB:{}},
     recallRoot:async()=>saved,permission:async handle=>handle===saved?"granted":"denied",
     recordDiagnostic:async()=>{},writeAuthority:authority,
     setConnectionState:(state,message)=>states.push({state,message}),
@@ -494,7 +494,7 @@ test("declined Home draft confirmation stops Workspace picker without changing r
   const A={name:"Fake-A"},B={name:"Fake-B"};
   const state={editing:true},model={root:A,pendingRoot:null};
   let confirmations=0,picks=0,connections=0;
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     state,model,
     confirm:()=>{confirmations++;return false;},
     window:{showDirectoryPicker:async()=>{picks++;return B;}},
@@ -516,8 +516,8 @@ test("declined Home draft confirmation stops Workspace picker without changing r
 test("confirming draft then cancelling folder picker preserves draft and root", async () => {
   const A={name:"Fake-A"},state={editing:true},model={root:A,pendingRoot:null};
   let confirmations=0,picks=0;
-  const context=vm.createContext({
-    state,model,confirm:()=>{confirmations++;return true;},
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+    connectedNativeRoot:A,workspaceConnectionBusy:false,scheduleAuthorityRevalidation:()=>{},state,model,confirm:()=>{confirmations++;return true;},
     window:{showDirectoryPicker:async()=>{picks++;const e=new Error("Synthetic picker cancellation");e.name="AbortError";throw e;}},
     finishConnection:async()=>{throw new Error("Unexpected connection");},
     writeAuthority:{disable:()=>{}},setConnectionState:()=>{}
@@ -535,7 +535,7 @@ test("confirming draft then cancelling folder picker preserves draft and root", 
 test("missing Daily UI guard fails closed before picker or root change", async () => {
   const A={name:"Fake-A"},model={root:A,pendingRoot:null};
   let picks=0;
-  const context=vm.createContext({
+  const context=vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,
     window:{showDirectoryPicker:async()=>{picks++;return {name:"Fake-B"};}},
     writeAuthority:{disable:()=>{}},setConnectionState:()=>{}

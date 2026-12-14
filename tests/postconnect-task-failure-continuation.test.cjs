@@ -21,7 +21,7 @@ test("a failed post-connect task releases the scan slot and does not starve late
   let delayedStart;
   let context;
   const writeAuthority={canWrite:true};
-  context=vm.createContext({
+  context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,writeAuthority,workspaceConnectionBusy:false,workspaceRecoveryBusy:false,postConnectionScanBusy:false,
     permissionWasPending:false,folderWatch:{busy:false},
     dailyImportBusy:false,appointmentImportBusy:false,

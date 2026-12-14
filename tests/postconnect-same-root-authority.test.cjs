@@ -16,7 +16,7 @@ test('a completed same-root reconnect invalidates an older idle post-connect que
   let scheduled,releaseIdle,startedIdle,idleCount=0;
   const waiting=new Promise(resolve=>{startedIdle=resolve;});
   const calls=[];
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,writeAuthority:{canWrite:true},workspaceConnectionBusy:false,
     workspaceRecoveryBusy:false,postConnectionScanBusy:false,
     folderWatch:{busy:false},dailyImportBusy:false,appointmentImportBusy:false,
@@ -55,7 +55,7 @@ test('write authority loss and recovery invalidates an older post-connect queue 
   const started=new Promise(resolve=>{scanStarted=resolve;});
   const blocked=new Promise(resolve=>{releaseScan=resolve;});
   const calls=[];
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,writeAuthority,workspaceConnectionBusy:false,workspaceRecoveryBusy:false,
     postConnectionScanBusy:false,folderWatch:{busy:false},dailyImportBusy:false,
     appointmentImportBusy:false,permissionWasPending:false,
@@ -102,7 +102,7 @@ test('a queued refreshed snapshot cancels while waiting after same-Workspace aut
   const waiting=new Promise(resolve=>{signalWaiting=resolve;});
   const blocked=new Promise(resolve=>{releaseScan=resolve;});
   let waitObserved=false;
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,writeAuthority,workspaceConnectionBusy:false,workspaceRecoveryBusy:false,
     postConnectionScanBusy:false,folderWatch:{busy:false},dailyImportBusy:false,
     appointmentImportBusy:false,permissionWasPending:false,

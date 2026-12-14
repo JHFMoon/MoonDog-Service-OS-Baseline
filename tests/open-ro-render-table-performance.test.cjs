@@ -14,6 +14,10 @@ const tableSource = app.slice(tableStart, tableEnd);
 const sortStart = app.indexOf("  function sortOpenRoRows(");
 assert.ok(sortStart >= 0 && sortStart < tableStart, "use the shipped Open RO sorter");
 const sortSource = app.slice(sortStart, tableStart);
+const followUpStart=app.indexOf("  function followUpTimeDetails(");
+const followUpEnd=app.indexOf("\n  function sortOpenRoRows(",followUpStart);
+assert.ok(followUpStart>=0&&followUpEnd>followUpStart,"use shipped follow-up time details");
+const followUpSource=app.slice(followUpStart,followUpEnd);
 const recentStart=app.indexOf("  function renderRecentlyReviewed(){");
 const recentEnd=app.indexOf("\n  // Sorting is presentation-only",recentStart);
 assert.ok(recentStart>=0&&recentEnd>recentStart,"exercise shipped Recently Reviewed DOM renderer");
@@ -100,7 +104,7 @@ function harness(records,{legacy=false,reviewPanelVisible=false}={}) {
   // baseline. Both alternatives still execute the extracted production DOM
   // functions with identical records and fabricated browser nodes.
   const renderSource=legacy?tableSource.replace(optimizedGuard,"renderRecentlyReviewed();"):tableSource;
-  vm.runInContext(recentSource+"\n"+sortSource+"\n"+renderSource+
+  vm.runInContext(recentSource+"\n"+followUpSource+"\n"+sortSource+"\n"+renderSource+
     "\nlet recentBuilds=0; const productionRecentRenderer=renderRecentlyReviewed;"+
     "\nrenderRecentlyReviewed=function(){recentBuilds++;return productionRecentRenderer();};"+
     "\nthis.renderForTest=renderTable;this.getRecentBuilds=()=>recentBuilds;"+

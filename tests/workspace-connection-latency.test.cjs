@@ -47,7 +47,7 @@ test("delayed essential hydration keeps startup uncommitted, responsive, and ret
     async validate() {},
     disable() { this.disableCount += 1; this.canWrite = false; }
   };
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,authorityRevalidationTimer:null,
     model, writeAuthority: authority, VERSION: "0.10.17",
     newWorkspaceSnapshot: key => key === "state" ? { records: [], closedRecords: [] } : {},
     folderWatch: { busy: false }, dailyImportBusy: false, appointmentImportBusy: false,
@@ -135,7 +135,7 @@ test("post-connection maintenance yields between serialized jobs and continues a
       active -= 1;
     }
   };
-  const context = vm.createContext({
+  const context = vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model: { root },
     permissionWasPending: false,
     workspaceConnectionBusy: false,
@@ -192,7 +192,7 @@ test("overlapping Workspace connection attempts are rejected and retry is allowe
   );
   const pending = deferred();
   let calls = 0;
-  const context = vm.createContext({
+  const context = vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     completeWorkspaceConnection: () => {
       calls += 1;
       return calls === 1 ? pending.promise : Promise.resolve("retry completed");
@@ -228,7 +228,7 @@ test("failed delayed manual hydration clears the uncommitted root and keeps the 
     workspaceConnectionCommittedRoot: null
   };
   const authority = { canWrite: true, disable() { this.canWrite = false; } };
-  const context = vm.createContext({
+  const context = vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,
     writeAuthority: authority,
     folderWatch: { busy: false },
@@ -289,8 +289,8 @@ test("a saved folder rejected for its layout makes Connect open a replacement pi
     const states = [];
     const model = {root: null, pendingRoot: route === "startup" ? null : saved};
     let scheduled;
-    const context = vm.createContext({
-      model, __moondogDailyUI: {confirmWorkspaceChange: () => true},
+    const context = vm.createContext({authorityRevalidationTimer:null,manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
+      workspaceConnectionBusy:false,connectedNativeRoot:null,scheduleAuthorityRevalidation:()=>{},model, __moondogDailyUI: {confirmWorkspaceChange: () => true},
       window: {indexedDB: {}, showDirectoryPicker: async () => replacement},
       recallRoot: async () => saved, permission: async () => "granted",
       setConnectionState: (state, message) => states.push({state, message}),
