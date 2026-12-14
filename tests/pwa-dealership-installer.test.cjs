@@ -175,12 +175,14 @@ async function importSaprIntoInstalledStore(data,profile,gross,day){
  const sourceFreshness=productionSlice('  function sourceFreshness(','  function sourceStatusLabel(','Home source freshness');
  const sourceStatus=productionSlice('  function sourceStatusLabel(','  function advisorNextWin(','Home status label');
  const sourceLineage=productionSlice('  function sourceLineageLabel(','  function advisorNextWin(','Home lineage label');
+ const csiReportedPeriod=productionSlice('  function csiReportedPeriod(','  function verifiedVirSourceObservationDate(','CSI report-period authority');
+ const reportedSaprDays=productionSlice('  function validReportedSaprDays(','  function performancePlan(','verified SAPR workday basis');
  const freshness={...require('../assets/freshness.js'),timeParts:()=>({hour:12})};
  const context=vm.createContext({model,ui,structuredClone,sourceLocations:new Map(),PERFORMANCE_PATH:['data','advisor-performance.json'],dailyPickedSources:new Set([filename]),
   now:()=> '2026-10-22T12:00:00Z',stamp:()=> '2026-10-22T12-00-00Z',slug:value=>String(value).toLowerCase().replace(/[^a-z0-9]+/g,'-'),
   XLSX:{read:()=>syntheticSapr(gross,day),utils:{sheet_to_json:rows=>rows}},ADVISOR_NAMES:{'SYN-01':'Synthetic Advisor'},
   text:value=>String(value??''),norm:value=>String(value??'').trim().toLowerCase(),storeRowPattern:()=>/^Synthetic Store$/,PERFORMANCE_RETENTION_DAYS:400,
-  window:{confirm:message=>{confirmed.push(message);return true;}},status:()=>{},recordDiagnostic:()=>{},freshness,localDateKey:()=> '2026-10-22',businessTimeZone:()=> 'UTC',
+  window:{confirm:message=>{confirmed.push(message);return true;}},status:()=>{},recordDiagnostic:()=>{},sha256:f.hash,freshness,localDateKey:()=> '2026-10-22',businessTimeZone:()=> 'UTC',
   writeJson:async(target,value)=>{const parts=target.slice(1);let dir=data;for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});const file=await dir.getFileHandle(parts.at(-1),{create:true}),writer=await file.createWritable({keepExistingData:false});await writer.write(JSON.stringify(value));await writer.close();events.push(target.join('/'));if(target[1]==='history')history.push(structuredClone(value));},
   readJson:async target=>JSON.parse(await f.saved(data,target.slice(1).join('/'))),
   renderPerformanceChart:points=>chartPoints.push(...points),performanceMetricMeta:{totalGross:['Total gross','money']},
@@ -190,7 +192,7 @@ async function importSaprIntoInstalledStore(data,profile,gross,day){
   standard:key=>key==='cpElr'?150:key==='cpHoursPerRo'?1.8:key==='mediaViewed'?80:key==='texting'?90:0,shortDate:value=>value==='2026-10-21'?'Oct 21':String(value||''),compactMoney:value=>'$'+Math.round(value/1000)+'K',
   virMeetingEvidence:()=>({verified:false,status:'missing-source'}),csiMetricEvidence:()=>({verified:false,status:'missing-source'}),latestOperationalSnapshot:()=>null,virObservationDate:()=>'',menuMeetingEvidence:()=>({verified:false,status:'missing-source'}),npsSummary:()=>({responses:0,nps:null}),currentCsiSurveys:()=>({}),meetingEscape:value=>String(value),
   console});
- vm.runInContext([performancePath,prune,historyWriter,importer,format,entity,delta,saprSelector,performanceView,meeting,sourceExpectation,sourceFreshness,sourceStatus,sourceLineage,
+ vm.runInContext([performancePath,prune,historyWriter,importer,format,entity,delta,saprSelector,reportedSaprDays,performanceView,meeting,csiReportedPeriod,sourceExpectation,sourceFreshness,sourceStatus,sourceLineage,
   'this.api={importPerformanceFile,performanceEntity,renderPerformance,meetingAdvisorTv,sourceFreshness,sourceLineageLabel};'].join('\n'),context);
  const settingsBefore=await f.saved(data,'settings.json');
  await context.api.importPerformanceFile(filename,false,new ArrayBuffer(8));
