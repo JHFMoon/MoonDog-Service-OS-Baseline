@@ -94,13 +94,9 @@ Current channels:
 - Stable: `0.10.17`
 - Beta: see `updates/manifest.json` for the current version, verified package and SHA-256 (Beta moves independently of Stable).
 
-The compatibility floor is recorded in `updates/manifest.json`. The channel candidate builder prevents that floor from moving backwards and requires a new Stable version for a compatibility change.
+Stable 0.10.17 requires `0.10.9` or later. This is intentional: the 0.10.8-era updater cannot safely perform the application/workspace layout separation.
 
-A Stable version is considered published only when the matching formal GitHub Release exists at tag `v<version>` and contains the exact clean-install ZIP, ZIP checksum, release manifest, and updater package. The Stable manifest points to the **same tagged updater package** through GitHub's CORS-compatible raw file endpoint because browser-based local `file://` apps cannot fetch GitHub Release assets directly. The tag's package bytes, manifest SHA-256, and release asset must match.
-
-Beta update packages are generated from current reviewed source with a distinct Beta version identity. Each Beta version is also recorded in cumulative package history and published as a prerelease with its package and checksum. The active Beta feed points to the versioned package file in the Baseline `main` tree and validates its exact SHA-256; the prerelease is a second downloadable copy whose bytes the publisher verifies after upload. Old package records and payloads are retained and checked before a candidate can be generated.
-
-`.github/workflows/clean-release.yml` has two paths. A manual dispatch on `main` builds, validates, and pushes a candidate branch, then opens a normal pull request when the Actions token is permitted to do so. If repository policy denies that operation, the run succeeds with a compare link for opening the same normal pull request manually. Neither path commits to `main` or merges around branch rules. A push to `main` that changes channel metadata verifies package history, creates a new immutable Stable release only if its tag is absent, publishes the Beta prerelease, reads the assets back, and deploys the Repair Center. Existing releases must match their exact asset inventory and bytes; a tag without its release or a conflicting release fails closed.
+A Stable version is considered published only when the matching formal GitHub Release exists at tag `v<version>` and contains the exact updater package asset whose SHA-256 is declared by `updates/manifest.json`. The Stable manifest points to the **same tagged package** through GitHub's CORS-compatible raw file endpoint because browser-based local `file://` apps cannot fetch GitHub Release assets directly. The tag, manifest SHA-256, and formal Release asset must match. The Baseline `clean-release.yml` workflow prepares a channel candidate on manual dispatch; after ordinary review and merge, its publisher verifies or creates immutable release assets and deploys the Repair Center for channel-metadata changes. It does not merge a candidate directly to `main`.
 
 The installed **Tools → Change how Service Operations Dashboard works → System Updates** workflow:
 
@@ -125,6 +121,11 @@ Store identity, advisor/employee mappings, source-adapter values, targets, opera
 
 ## Validation
 
-The channel publisher reruns the public-content and cumulative-history checks after a reviewed candidate reaches `main`. A new Stable release builds and verifies the clean-install ZIP from pinned vendor inputs; an existing Stable release is downloaded and independently checked without rebuilding or replacing it. The publisher also verifies the Beta package and checksum after upload and deploys the Pages storefront from the verified Stable asset.
+The Baseline `clean-release.yml` workflow defines the publication triggers and checks. A manual dispatch builds a reviewable channel candidate; a push to `main` that changes channel metadata validates the current inventory, verifies or creates immutable assets, and deploys the Repair Center. The candidate goes through the repository's normal pull-request and branch-protection process.
 
 See [Offline distribution](DISTRIBUTION.md) and [Operating Intelligence](OPERATING-INTELLIGENCE.md).
+
+
+## Baseline delivery
+
+The public Baseline repository owns its manifests, package records, release assets, and Repair Center. The manual candidate workflow prepares reviewed metadata; the publisher verifies immutable downloads and checksums before the Pages feed is updated. No feed is advertised from this source tree until the release assets are available.

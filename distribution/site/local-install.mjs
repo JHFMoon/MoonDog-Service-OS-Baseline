@@ -37,7 +37,7 @@ for(const field of [storeName,storeCode,storeBrand,storeTimeZone]){
 (async()=>{
  try{
   if(location.origin!=='https://jhfmoon.github.io'||
-     location.pathname!=='/MoonDog-Service-OS-Baseline/local-install.html')
+     location.pathname!=='/MoonDog-Service-OS/local-install.html')
     throw Error('Open the official MoonDog installation website in Microsoft Edge.');
   if(!/Windows/i.test(navigator.userAgent||'')||typeof window.showDirectoryPicker!=='function')
     throw Error('This installation requires current Microsoft Edge on Windows.');
