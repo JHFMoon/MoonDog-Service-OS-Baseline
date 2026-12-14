@@ -3,7 +3,7 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_run:
-    workflows: [Verify and Publish Repair Center]
+    workflows: [Repeatable sanitized release]
     types: [completed]
     branches: [main]
 permissions:
@@ -13,7 +13,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   public-browser-proof:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +87,9 @@ jobs:
           "${runner[@]}" node scripts/smoke_pwa_restart.mjs \
             https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/ "$EXPECTED_MAIN_SHA" \
             | tee pwa-restart-evidence.jsonl
+      - name: Smoke-check the Repair Center
+        if: matrix.channel == 'chromium'
+        run: node scripts/smoke_repair_center.mjs
       - name: Refuse stale or advanced exact-main browser evidence
         if: github.event_name != 'pull_request'
         shell: bash
