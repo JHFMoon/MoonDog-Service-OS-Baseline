@@ -19,7 +19,11 @@ function weekdaysInRange(start,end){let total=0;for(let d=new Date(start+'T00:00
 const SAPR_DAYS_COMPLETED=weekdaysInRange(SAPR_PERIOD_START,SAPR_PERIOD_END);
 const SAPR_MONTH_END=new Date(Date.UTC(proofYear,proofMonth+1,0)).toISOString().slice(0,10);
 const SAPR_DAYS_TOTAL=weekdaysInRange(SAPR_PERIOD_START,SAPR_MONTH_END);
-const STORE_PACE=STORE_GROSS/SAPR_DAYS_COMPLETED*SAPR_DAYS_TOTAL;
+const storeClock=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(proofToday).map(part=>[part.type,part.value]));
+const storeToday=`${storeClock.year}-${storeClock.month}-${storeClock.day}`,storeHour=Number(storeClock.hour);
+const saprInProgress=storeToday===SAPR_PERIOD_END&&storeHour<18&&storeHour>=0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==6;
+const SAPR_DAYS_WORKED=SAPR_DAYS_COMPLETED-(saprInProgress?0.5:0);
+const STORE_PACE=STORE_GROSS/SAPR_DAYS_WORKED*SAPR_DAYS_TOTAL;
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
 const proofMode=process.env.PROOF_MODE||'exact-main';
@@ -137,7 +141,7 @@ async function assertPublishedViews(page){
  await page.getByRole('button',{name:/^Advisor meeting$/i}).click();
  await page.locator('#view-meeting.active').waitFor({state:'visible'});
  const meeting=await page.evaluate(()=>{const value=globalThis.__moondogSapr?.latestVerifiedMeetingSnapshot();return value?{gross:value.store.cpGross,days:value.saprDaysCompleted,totalDays:value.saprTotalDays}:null;});
- assert.deepEqual(meeting,{gross:STORE_GROSS,days:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL},'Rendered meeting must use the same verified source/days');
+ assert.deepEqual(meeting,{gross:STORE_GROSS,days:SAPR_DAYS_WORKED,totalDays:SAPR_DAYS_TOTAL},'Rendered meeting must use the same verified source/days');
  assert.ok((await page.locator('#view-meeting').innerText()).trim().length>50,'Real meeting UI must render');
  await page.getByRole('button',{name:/^Advisor performance$/i}).click();
  // The canonical Home and meeting share a verified SAPR source, but the
