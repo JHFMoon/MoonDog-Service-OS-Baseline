@@ -12,7 +12,6 @@ const secondary=process.env.PWA_SECOND_STORE==='1';
 const STORE_NAME=secondary?'SYNTHETIC Bravo Motors':'SYNTHETIC Alpha Motors';
 const STORE_CODE=secondary?'9002':'9001';
 const STORE_GROSS=secondary?0:500;
-const STORE_PACE=STORE_GROSS/8*22;
 const proofToday=new Date(),proofYear=proofToday.getUTCFullYear(),proofMonth=proofToday.getUTCMonth(),proofDay=proofToday.getUTCDate();
 const SAPR_PERIOD_START=new Date(Date.UTC(proofYear,proofMonth,1)).toISOString().slice(0,10);
 const SAPR_PERIOD_END=new Date(Date.UTC(proofYear,proofMonth,proofDay)).toISOString().slice(0,10);
@@ -20,6 +19,7 @@ function weekdaysInRange(start,end){let total=0;for(let d=new Date(start+'T00:00
 const SAPR_DAYS_COMPLETED=weekdaysInRange(SAPR_PERIOD_START,SAPR_PERIOD_END);
 const SAPR_MONTH_END=new Date(Date.UTC(proofYear,proofMonth+1,0)).toISOString().slice(0,10);
 const SAPR_DAYS_TOTAL=weekdaysInRange(SAPR_PERIOD_START,SAPR_MONTH_END);
+const STORE_PACE=STORE_GROSS/SAPR_DAYS_COMPLETED*SAPR_DAYS_TOTAL;
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
 const proofMode=process.env.PROOF_MODE||'exact-main';
@@ -105,7 +105,7 @@ const snapshot=async page=>page.evaluate(async()=>{
  }
  await walk(ws);return {pointer:p,files:files.sort(),lifecycle:{recovery:lifecycle.recovery,revision:lifecycle.revision,diagnostics:lifecycle.diagnostics,dailyHistory:Object.fromEntries(Object.entries(lifecycle.dailyHistory).sort())}};
 });
-const readOperational=async page=>page.evaluate(async requireManualRo=>{
+const readOperational=async page=>page.evaluate(async({requireManualRo,periodEnd})=>{
  const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
  let d=await navigator.storage.getDirectory();
  for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
@@ -117,12 +117,12 @@ const readOperational=async page=>page.evaluate(async requireManualRo=>{
  for await(const [name,h] of history.entries())if(h.kind==='file'&&name.endsWith('.json')&&!name.startsWith('.moondog-txn-')){
   let event;try{event=JSON.parse(await(await h.getFile()).text());}catch(error){throw Error('History event '+name+': '+error);}if(event.type==='performance-import')imports++;
  }
- return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots['2026-11-19'],imports,record:state?.records?.find(row=>row.ro==='900001')||null};
-},manualRoReady);
+ return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots[periodEnd],imports,record:state?.records?.find(row=>row.ro==='900001')||null};
+},{requireManualRo:manualRoReady,periodEnd:SAPR_PERIOD_END});
 function assertOperational(value){
  assert.equal(value.store.name,STORE_NAME);assert.equal(value.store.code,STORE_CODE);
  assert.equal(value.snapshot.store.cpGross,STORE_GROSS);assert.equal(value.snapshot.store.cpRO,5);
- assert.equal(value.snapshot.saprDaysCompleted,8);assert.equal(value.snapshot.saprTotalDays,22);
+ assert.equal(value.snapshot.saprDaysCompleted,SAPR_DAYS_COMPLETED);assert.equal(value.snapshot.saprTotalDays,SAPR_DAYS_TOTAL);
  assert.ok(value.imports>=1,'Durable import history required');
  if(manualRoReady){
   assert.equal(value.record?.management?.owner,STORE_NAME+' manual owner',
@@ -133,11 +133,11 @@ function assertOperational(value){
 async function assertPublishedViews(page){
  await page.getByRole('button',{name:'Home',exact:true}).click();
  await page.locator('#view-home.active').waitFor({state:'visible'});
- assert.equal(await page.evaluate(()=>globalThis.__moondogSettingsModel?.performance?.snapshots['2026-11-19']?.store?.cpGross),STORE_GROSS,'Home must use the rehydrated canonical SAPR');
+ assert.equal(await page.evaluate(periodEnd=>globalThis.__moondogSettingsModel?.performance?.snapshots[periodEnd]?.store?.cpGross,SAPR_PERIOD_END),STORE_GROSS,'Home must use the rehydrated canonical SAPR');
  await page.getByRole('button',{name:/^Advisor meeting$/i}).click();
  await page.locator('#view-meeting.active').waitFor({state:'visible'});
  const meeting=await page.evaluate(()=>{const value=globalThis.__moondogSapr?.latestVerifiedMeetingSnapshot();return value?{gross:value.store.cpGross,days:value.saprDaysCompleted,totalDays:value.saprTotalDays}:null;});
- assert.deepEqual(meeting,{gross:STORE_GROSS,days:8,totalDays:22},'Rendered meeting must use the same verified source/days');
+ assert.deepEqual(meeting,{gross:STORE_GROSS,days:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL},'Rendered meeting must use the same verified source/days');
  assert.ok((await page.locator('#view-meeting').innerText()).trim().length>50,'Real meeting UI must render');
  await page.getByRole('button',{name:/^Advisor performance$/i}).click();
  // The canonical Home and meeting share a verified SAPR source, but the
@@ -151,17 +151,17 @@ async function assertPublishedViews(page){
     view.innerText.includes('Month pace: $'+pace);
   },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
  }catch(error){
-  const evidence=await page.evaluate(()=>({
+  const evidence=await page.evaluate(periodEnd=>({
    performanceText:(document.querySelector('#view-performance')?.innerText||'').slice(0,800),
-   homeGross:globalThis.__moondogSettingsModel?.performance?.snapshots['2026-11-19']?.store?.cpGross??null,
+   homeGross:globalThis.__moondogSettingsModel?.performance?.snapshots[periodEnd]?.store?.cpGross??null,
    meetingGross:globalThis.__moondogSapr?.latestVerifiedMeetingSnapshot()?.store?.cpGross??null
-  }));
+  }),SAPR_PERIOD_END);
   console.error(JSON.stringify({publishedPerformanceReadinessFailure:true,...evidence}));
   throw error;
  }
  assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
  assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
- console.log(JSON.stringify({publishedHomeMeetingPerformance:true,cpGross:STORE_GROSS,reportedDays:8,totalDays:22,monthPace:STORE_PACE}));
+ console.log(JSON.stringify({publishedHomeMeetingPerformance:true,cpGross:STORE_GROSS,reportedDays:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL,monthPace:STORE_PACE}));
 }
 // After app launch, validate normal connection bookkeeping separately from
 // immutable data. Software stage/select/rollback still use full byte equality.
@@ -356,7 +356,7 @@ try{
     const book=XLSX.utils.book_new();
     const rows=[['SYNTHETIC source for '+name+' '+code],
      ['RO Number','Advisor','Advisor Number','Customer','Vehicle','Status','Opened','Total'],
-     ['900001','Synthetic Advisor','101','SYNTHETIC Customer','SYNTHETIC Vehicle','Working','11/19/2026',100+revision]];
+     ['900001','Synthetic Advisor','101','SYNTHETIC Customer','SYNTHETIC Vehicle','Working',`${Number(SAPR_PERIOD_END.slice(5,7))}/${Number(SAPR_PERIOD_END.slice(8,10))}/${SAPR_PERIOD_END.slice(0,4)}`,100+revision]];
     XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'Open ROs');
     return Array.from(new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'})));
    },{name:STORE_NAME,code:STORE_CODE,revision});
