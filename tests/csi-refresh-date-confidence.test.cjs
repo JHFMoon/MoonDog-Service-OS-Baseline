@@ -11,6 +11,18 @@ const start = app.indexOf("  function latestCsiRefreshDate() {");
 const end = app.indexOf("  function latestOperationalSnapshot(", start);
 assert.ok(start >= 0 && end > start, "actual production CSI freshness presentation function exists");
 const production = app.slice(start, end);
+const verifiedCsiStart = app.indexOf("  function verifiedCurrentCsiSurveys(");
+const verifiedCsiEnd = app.indexOf("  function verifiedCsiNoResponses(", verifiedCsiStart);
+assert.ok(verifiedCsiStart >= 0 && verifiedCsiEnd > verifiedCsiStart,
+  "production verified CSI survey guard exists");
+const verifiedCsi = app.slice(verifiedCsiStart, verifiedCsiEnd);
+const dateStart = app.indexOf("  function validCoverageDate(");
+const dateEnd = app.indexOf("  function coverageTimestamp(", dateStart);
+const scoringStart = app.indexOf("  function currentCsiScoringWindow(");
+const scoringEnd = app.indexOf("  function currentCsiSurveys(", scoringStart);
+assert.ok(dateStart >= 0 && dateEnd > dateStart && scoringStart >= 0 && scoringEnd > scoringStart,
+  "production CSI scoring-date selector exists");
+const scoringWindow = app.slice(dateStart, dateEnd) + "\n" + app.slice(scoringStart, scoringEnd);
 
 function latest(csi, today = "2026-10-20") {
   const model = {operationalMetrics: {csi}};
@@ -81,7 +93,7 @@ function zeroEvidence(csi, source, surveys = {}) {
     },
     currentCsiSurveys: () => surveys
   });
-  vm.runInContext(production + "\nthis.zeroEvidence=verifiedCsiNoResponses;", ctx);
+  vm.runInContext(verifiedCsi + "\n" + production + "\nthis.zeroEvidence=verifiedCsiNoResponses;", ctx);
   const before = JSON.stringify(model);
   const result = ctx.zeroEvidence();
   assert.equal(JSON.stringify(model), before, "source confidence checks must not mutate CSI records");
@@ -159,6 +171,7 @@ test("actual Meeting cycle baseline cannot persist unsourced CSI NPS", () => {
       model: {settings: {csiPeriodStart: "2026-10-01"}},
       latestVerifiedMeetingSnapshot: () => null,
       latestOperationalSnapshot: () => null,
+      sourceFreshness: key => {assert.equal(key, "csi"); return {safeForCurrent:true, reportPeriodVerified:true};},
       currentCsiSurveys: () => ({}),
       npsSummary: () => ({responses: 8, nps: 73}),
       controllableTeamStatus: () => ({progress: null}),
@@ -166,7 +179,7 @@ test("actual Meeting cycle baseline cannot persist unsourced CSI NPS", () => {
       virObservationDate: () => "",
       verifiedMeetingCsiNps: () => validValue
     });
-    vm.runInContext(app.slice(start, end) + "\nthis.metrics=meetingCurrentMetrics;", ctx);
+    vm.runInContext(verifiedCsi + "\n" + app.slice(start, end) + "\nthis.metrics=meetingCurrentMetrics;", ctx);
     const actual = ctx.metrics();
     assert.equal(actual.dealerNps.value, validValue,
       "saved comparison must not reintroduce unverified CSI NPS");
@@ -188,7 +201,7 @@ test("actual Meeting CSI evidence rejects current-looking sources without verifi
       sourceFreshness: key => {assert.equal(key, "csi"); return evidence;},
       metricDependencyEvidence: (_, base) => base
     });
-    vm.runInContext(app.slice(start, end) + "\n" + app.slice(csi, csiEnd) +
+    vm.runInContext(scoringWindow + "\n" + app.slice(start, end) + "\n" + app.slice(csi, csiEnd) +
       "\nthis.result=csiMetricEvidence;", ctx);
     return ctx.result({responses: 1, promoters: 1, passives: 0, detractors: 0, nps: 100});
   };
