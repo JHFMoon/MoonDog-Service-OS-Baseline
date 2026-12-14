@@ -56,7 +56,7 @@ jobs:
             --output-dir "$RUNNER_TEMP/channel-candidate"
           git diff --check
           git status --short
-      - name: Open a normal release candidate pull request
+      - name: Open a normal release candidate pull request or emit manual handoff
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE_VERSION: ${{ inputs.stable_version }}
@@ -81,9 +81,27 @@ jobs:
           cat > "$RUNNER_TEMP/release-candidate.md" <<'EOF'
           This pull request contains generated Stable/Beta update packages, cumulative package history, and channel metadata. The package inventory and public content checks ran before the branch was pushed. Merge only through the repository's ordinary review and branch-protection process. Merging to main triggers immutable release publication and Pages verification.
           EOF
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+          if pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "Prepare Stable ${STABLE_VERSION} and Beta ${BETA_VERSION}" \
-            --body-file "$RUNNER_TEMP/release-candidate.md"
+            --body-file "$RUNNER_TEMP/release-candidate.md" 2>&1); then
+            echo "Release candidate pull request: $pr_url" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            status=$?
+            if [[ "$pr_url" == *"GitHub Actions is not permitted to create or approve pull requests"* ]]; then
+              compare_url="https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+              {
+                echo "## Release candidate ready for manual pull request"
+                echo
+                echo "The candidate branch was built, validated, and pushed. Repository policy denied automatic PR creation for the Actions token. Review the comparison and open a normal pull request here:"
+                echo
+                echo "$compare_url"
+              } | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "::notice title=Manual release candidate PR required::$compare_url"
+            else
+              printf '%s\n' "$pr_url" >&2
+              exit "$status"
+            fi
+          fi
 
   publish-channels:
     if: github.event_name == 'push' && github.repository == 'JHFMoon/MoonDog-Service-OS-Baseline' && github.ref == 'refs/heads/main'
