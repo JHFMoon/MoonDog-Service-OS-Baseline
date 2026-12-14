@@ -28,19 +28,24 @@ class BackupRetentionReleaseTests(unittest.TestCase):
         beta, beta_files = self.package("beta")
         self.assertEqual("0.10.17", stable["version"])
         self.assertTrue(beta["version"].startswith("0.10.18-beta."))
-        self.assertEqual("0.10.9", stable["minimumCompatibleVersion"])
+        self.assertEqual(stable["version"], stable["minimumCompatibleVersion"],
+            "current Stable is the declared compatibility floor in the authoritative manifest")
         self.assertFalse(stable["migrationRequired"])
         self.assertIn('fullRecentDays:30,fullMonthlyMonths:12,fullMax:3,fullRefreshDays:30', stable_files["assets/maintenance.js"])
         self.assertIn('systemUpdateDays:30,systemUpdateMax:3', stable_files["assets/maintenance.js"])
         self.assertIn('automaticDays:30,automaticMax:50', stable_files["assets/maintenance.js"])
         self.assertIn("Automatic rolling retention backup", stable_files["assets/app.js"])
-        self.assertIn("state.hasRecoverable || !currentOffer()", stable_files["assets/moondog-update-settings.js"])
+        self.assertIn("state.recoveryScanFailed ?", stable_files["assets/moondog-update-settings.js"])
+        self.assertIn("state.hasRecoverable ?", stable_files["assets/moondog-update-settings.js"])
         self.assertIn('const VERSION = "0.10.17";', stable_files["assets/app.js"])
         self.assertNotIn("Recover owner editing", stable_files["assets/app.js"])
-        self.assertIn("browser-granted", stable_files["assets/moondog-write-authority.js"])
-        self.assertIn("recoverOwner", stable_files["assets/moondog-write-authority.js"])
-        self.assertIn("transientValidation", stable_files["assets/moondog-write-authority.js"])
-        self.assertIn("Updating workspace files", stable_files["assets/app.js"])
+        authority=stable_files["assets/moondog-write-authority.js"]
+        self.assertIn("transientValidation", authority)
+        self.assertIn("localRestoreOwner", authority)
+        self.assertIn("interruptedRecovery", authority)
+        update_ui=stable_files["assets/moondog-update-settings.js"]
+        self.assertIn("Update verified. Reloading", update_ui)
+        self.assertIn("original app files were verified restored", update_ui)
         self.assertIn(f'const VERSION = "{beta["version"]}";', beta_files["assets/app.js"])
 
     def test_retention_policy_is_visible_in_runtime(self):

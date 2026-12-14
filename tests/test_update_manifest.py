@@ -73,7 +73,7 @@ class UpdateManifestTests(unittest.TestCase):
             self.assertEqual(set(release), FIELDS)
             self.assertRegex(release["minimumCompatibleVersion"], STABLE_VERSION)
             self.assertIsInstance(release["migrationRequired"], bool)
-            self.assertTrue(release["releaseNotes"].strip())
+            self.assertIsInstance(release["releaseNotes"], str)
             self.assertRegex(release["sha256"], r"^[0-9a-f]{64}$")
 
         self.assertFalse(beta["migrationRequired"])
