@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'workflow_run' && 'main' || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -42,15 +42,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
           TRIGGER_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           main="$(gh api repos/JHFMoon/MoonDog-Service-OS-Baseline/commits/main --jq .sha)"
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            published="$(curl --fail --silent --show-error --location --max-time 30 \
-              'https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/site-version.json' | jq -er .mainSha)"
-            [[ "$published" =~ ^[0-9a-f]{40}$ ]]
-            echo "sha=$published" >> "$GITHUB_OUTPUT"
-            echo "mode=published-baseline" >> "$GITHUB_OUTPUT"
+            [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+            echo "sha=$PR_HEAD_SHA" >> "$GITHUB_OUTPUT"
+            echo "mode=isolated-pr" >> "$GITHUB_OUTPUT"
           else
             [[ "$main" =~ ^[0-9a-f]{40}$ ]]
             if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
@@ -67,6 +66,29 @@ jobs:
       - name: Install Linux Chromium
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
+      - name: Stage isolated PR preview
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          EXPECTED_MAIN_SHA: ${{ steps.authority.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cp -R distribution/site .pwa-pr-preview
+          python3 - .pwa-pr-preview "$EXPECTED_MAIN_SHA" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); receipt=json.dumps({'mainSha':sys.argv[2]},sort_keys=True)+'\n'
+          (root/'site-version.json').write_text(receipt,encoding='utf-8')
+          (root/'web-preview/site-version.json').write_text(receipt,encoding='utf-8')
+          PY
+      - name: Serve isolated PR preview on loopback
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory .pwa-pr-preview > "$RUNNER_TEMP/pwa-preview.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pwa-preview.pid"
+          for attempt in {1..30}; do curl --fail --silent http://127.0.0.1:4173/site-version.json >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/pwa-preview.log"; exit 1
       - name: Test isolated public Chromium or Microsoft Edge installation
         shell: bash
         env:
@@ -78,6 +100,7 @@ jobs:
           BROWSER_CHANNEL: ${{ matrix.channel }}
           EXPECTED_MAIN_SHA: ${{ steps.authority.outputs.sha }}
           PROOF_MODE: ${{ steps.authority.outputs.mode }}
+          PROOF_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/' }}
         run: |
           set -euo pipefail
           echo "Public synthetic proof mode: $PROOF_MODE, site SHA $EXPECTED_MAIN_SHA"
@@ -85,11 +108,14 @@ jobs:
           runner=()
           if [[ "$RUNNER_OS" == "Linux" ]]; then runner=(xvfb-run -a); fi
           "${runner[@]}" node scripts/smoke_pwa_restart.mjs \
-            https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/ "$EXPECTED_MAIN_SHA" \
+            "$PROOF_BASE_URL" "$EXPECTED_MAIN_SHA" \
             | tee pwa-restart-evidence.jsonl
       - name: Smoke-check the Repair Center
         if: matrix.channel == 'chromium'
-        run: node scripts/smoke_repair_center.mjs
+        env:
+          PROOF_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/' }}
+          EXPECTED_MAIN_SHA: ${{ steps.authority.outputs.sha }}
+        run: node scripts/smoke_repair_center.mjs --live "$PROOF_BASE_URL" "$EXPECTED_MAIN_SHA"
       - name: Refuse stale or advanced exact-main browser evidence
         if: github.event_name != 'pull_request'
         shell: bash

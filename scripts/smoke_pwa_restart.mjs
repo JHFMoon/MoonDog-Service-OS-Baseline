@@ -15,6 +15,23 @@ const STORE_GROSS=secondary?0:500;
 const STORE_PACE=STORE_GROSS/8*22;
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
+const proofMode=process.env.PROOF_MODE||'exact-main';
+function isObservedUpdateUrl(value,siteBase,mode){
+ try{
+  const target=new URL(value),site=new URL(siteBase),receipt=new URL('site-version.json',site);
+  if(target.origin===site.origin&&target.pathname===receipt.pathname){
+   if(mode==='isolated-pr')return site.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(site.hostname);
+   if(mode==='exact-main')return site.protocol==='https:'&&site.hostname==='jhfmoon.github.io'&&site.pathname==='/MoonDog-Service-OS-Baseline/';
+   return false;
+  }
+  if(mode!=='isolated-pr'&&mode!=='exact-main')return false;
+  if(target.origin!=='https://raw.githubusercontent.com')return false;
+  const parts=target.pathname.split('/').filter(Boolean);
+  if(parts.length<5||parts[0]!=='JHFMoon'||parts[1]!=='MoonDog-Service-OS-Baseline')return false;
+  const resource=parts.slice(3).join('/');
+  return (parts[2]==='main'||/^v\d+\.\d+\.\d+$/.test(parts[2]))&&resource.startsWith('updates/');
+ }catch{return false;}
+}
 const url=new URL('web-preview/',base).href;
 let management=url;
 let profile=await mkdtemp(join(tmpdir(),'moondog-synthetic-restart-'));
@@ -48,7 +65,7 @@ const runtimeErrors=[];
 const launch=async()=>{
  const instance=await chromium.launchPersistentContext(profile,{headless:false,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const observe=page=>{
-  const updateUrl=value=>value===new URL('site-version.json',base).href||/^https:\/\/raw\.githubusercontent\.com\/JHFMoon\/MoonDog-Service-OS\/[a-f0-9]{40}\/updates\//.test(value);
+  const updateUrl=value=>isObservedUpdateUrl(value,base,proofMode);
   page.on('response',response=>{if(updateUrl(response.url()))console.log(JSON.stringify({publicUpdateResponse:true,url:response.url(),status:response.status(),serviceWorker:response.fromServiceWorker()}));});
   page.on('requestfailed',request=>{if(updateUrl(request.url()))console.log(JSON.stringify({publicUpdateRequestFailed:true,url:request.url(),failure:request.failure()}));});
   page.on('pageerror',error=>{runtimeErrors.push(error.message);console.error(JSON.stringify({publicRuntimeError:true,url:page.url(),message:error.message.slice(0,2000)}));});
@@ -612,7 +629,7 @@ try{
   if(advancedRecovery){
    // Fault only public package delivery; exercise the unchanged published
    // Install button and verifier, never substitute candidate application code.
-   const packageRoute=/^https:\/\/raw\.githubusercontent\.com\/JHFMoon\/MoonDog-Service-OS\/[a-f0-9]{40}\/updates\/packages\/moondog-[^/]+\.json$/;
+   const packageRoute=url=>{try{const value=new URL(url);return value.origin==='https://raw.githubusercontent.com'&&/^\/JHFMoon\/MoonDog-Service-OS-Baseline\/(?:main|v\d+\.\d+\.\d+)\/updates\/packages\/moondog-[^/]+\.json$/.test(value.pathname);}catch{return false;}};
    const originalHref=await page.locator('#openApp').getAttribute('href');
    for(const fault of ['download','checksum']){
     let intercepted=0;
