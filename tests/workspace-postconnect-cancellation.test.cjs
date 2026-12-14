@@ -11,6 +11,8 @@ const start = app.indexOf("    const connectedRoot=model.root;");
 const end = app.indexOf("\n  }\n  async function postConnectReconciliation", start);
 assert.ok(start >= 0 && end > start, "production post-connection scheduler is present");
 const postConnectJobs = app.slice(start, end);
+const runPostConnect=context=>vm.runInContext(
+  "(function(){let connectedNativeRoot=model.root;let manualWorkspacePickerOpen=false;"+postConnectJobs+"}).call(this)",context);
 
 test("post-connection jobs cancel before starting when the Workspace changes during an idle yield", async () => {
   const connectedRoot = { name: "Synthetic Workspace A" };
@@ -52,7 +54,7 @@ test("post-connection jobs cancel before starting when the Workspace changes dur
     Promise, setImmediate, console
   });
 
-  vm.runInContext(postConnectJobs, context);
+  runPostConnect(context);
   assert.equal(typeof schedule, "function", "the deferred post-connection queue is scheduled");
   const work = schedule();
   await idle;
@@ -113,8 +115,8 @@ test("duplicate same-Workspace completions share one active post-connection scan
   });
 
   // Each invocation gets its own function scope, as separate connection completions do.
-  vm.runInContext("(function(){" + postConnectJobs + "}).call(this);", context);
-  vm.runInContext("(function(){" + postConnectJobs + "}).call(this);", context);
+  runPostConnect(context);
+  runPostConnect(context);
   assert.equal(callbacks.length, 2, "both completion callbacks are pending initially");
 
   const firstQueue = callbacks[0]();
@@ -194,7 +196,7 @@ test("an active queue for another Workspace cannot hide a duplicate queue owner"
   function scheduleFor(workspace) {
     model.root = roots[workspace];
     model.autoImport = autoImports[workspace];
-    vm.runInContext("(function(){" + postConnectJobs + "}).call(this);", context);
+    runPostConnect(context);
   }
   scheduleFor("A");
   scheduleFor("B");
@@ -275,13 +277,14 @@ test("post-connection scans and Workspace switches exclude each other without re
     Promise,setImmediate,console
   });
   vm.runInContext(
+    "let connectedNativeRoot=model.root,authorityRevalidationTimer=null;function scheduleAuthorityRevalidation(){};"+
     connectionGuards+finishFunction+productionGate+productionConnect+
     "\nthis.connectWorkspace=connect;"+
     "\nthis.setConnectionBusy=value=>{workspaceConnectionBusy=value;};"+
     "\nthis.isConnectionBusy=()=>workspaceConnectionBusy;",
     context
   );
-  const start=s=>vm.runInContext("(function(){"+s+"}).call(this);",context);
+  const start=s=>{if(s===postConnectJobs)return runPostConnect(context);return vm.runInContext("(function(){"+s+"}).call(this);",context);};
 
   // A connection already in progress prevents the next background task from starting.
   context.setConnectionBusy(true);
@@ -373,7 +376,7 @@ test("a changed auto-import snapshot waits for its same-Workspace queue to relea
     Promise, setImmediate, console
   });
   const enqueue = () => {
-    vm.runInContext("(function(){" + postConnectJobs + "}).call(this);", context);
+  runPostConnect(context);
     return callbacks.shift()();
   };
 

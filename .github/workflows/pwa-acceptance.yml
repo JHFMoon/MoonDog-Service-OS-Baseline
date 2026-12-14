@@ -80,15 +80,6 @@ jobs:
           (root/'site-version.json').write_text(receipt,encoding='utf-8')
           (root/'web-preview/site-version.json').write_text(receipt,encoding='utf-8')
           PY
-      - name: Serve isolated PR preview on loopback
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m http.server 4173 --bind 127.0.0.1 --directory .pwa-pr-preview > "$RUNNER_TEMP/pwa-preview.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/pwa-preview.pid"
-          for attempt in {1..30}; do curl --fail --silent http://127.0.0.1:4173/site-version.json >/dev/null && exit 0; sleep 1; done
-          cat "$RUNNER_TEMP/pwa-preview.log"; exit 1
       - name: Test isolated public Chromium or Microsoft Edge installation
         shell: bash
         env:
@@ -104,6 +95,20 @@ jobs:
         run: |
           set -euo pipefail
           echo "Public synthetic proof mode: $PROOF_MODE, site SHA $EXPECTED_MAIN_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            python3 scripts/serve_pwa_preview.py .pwa-pr-preview --port 4173 > "$RUNNER_TEMP/pwa-preview.log" 2>&1 &
+            preview_pid=$!; trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+            for attempt in {1..30}; do
+              receipt="$(curl --fail --silent http://127.0.0.1:4173/site-version.json || true)"
+              if [[ "$receipt" == *"$EXPECTED_MAIN_SHA"* ]]; then break; fi
+              sleep 1
+            done
+            [[ "$receipt" == *"$EXPECTED_MAIN_SHA"* ]]
+            preview_html="$(curl --fail --silent http://127.0.0.1:4173/web-preview/)"
+            preview_module="$(curl --fail --silent http://127.0.0.1:4173/web-preview/setup.mjs)"
+            [[ -n "$preview_html" && -n "$preview_module" ]]
+            curl --fail --silent --head http://127.0.0.1:4173/web-preview/setup.mjs | grep -Eiq '^Content-type: text/javascript'
+          fi
           # Native installed-app windows require a real (virtual on Linux) display.
           runner=()
           if [[ "$RUNNER_OS" == "Linux" ]]; then runner=(xvfb-run -a); fi
@@ -115,7 +120,15 @@ jobs:
         env:
           PROOF_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://jhfmoon.github.io/MoonDog-Service-OS-Baseline/' }}
           EXPECTED_MAIN_SHA: ${{ steps.authority.outputs.sha }}
-        run: node scripts/smoke_repair_center.mjs --live "$PROOF_BASE_URL" "$EXPECTED_MAIN_SHA"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            python3 scripts/serve_pwa_preview.py .pwa-pr-preview --port 4173 > "$RUNNER_TEMP/pwa-repair-preview.log" 2>&1 &
+            preview_pid=$!; trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+            for attempt in {1..30}; do curl --fail --silent http://127.0.0.1:4173/site-version.json >/dev/null && break; sleep 1; done
+          fi
+          node scripts/smoke_repair_center.mjs --live "$PROOF_BASE_URL" "$EXPECTED_MAIN_SHA"
       - name: Refuse stale or advanced exact-main browser evidence
         if: github.event_name != 'pull_request'
         shell: bash

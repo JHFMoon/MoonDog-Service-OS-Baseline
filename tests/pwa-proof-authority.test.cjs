@@ -3,6 +3,10 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
+const os=require("node:os");
+const net=require("node:net");
+const {spawn}=require("node:child_process");
+const {once}=require("node:events");
 const vm=require("node:vm");
 
 const source=fs.readFileSync(path.join(__dirname,"../scripts/smoke_pwa_restart.mjs"),"utf8");
@@ -31,4 +35,22 @@ test("the PR workflow builds an isolated preview while publication proof stays o
  assert.match(workflow,/http:\/\/127\.0\.0\.1:4173\//);
  assert.match(workflow,/https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\//);
  assert.match(workflow,/github\.event_name != 'pull_request'/);
+});
+
+test("loopback staging serves the exact SHA receipt, PWA entry, and JavaScript module",async()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"moondog-pwa-preview-"));
+ const web=path.join(root,"web-preview");fs.mkdirSync(web);
+ fs.writeFileSync(path.join(root,"site-version.json"),JSON.stringify({mainSha:"a".repeat(40)}));
+ fs.writeFileSync(path.join(web,"index.html"),"<!doctype html><script type=module src=setup.mjs></script>");
+ fs.writeFileSync(path.join(web,"setup.mjs"),"export const synthetic=true;");
+ const probe=net.createServer();probe.listen(0,"127.0.0.1");await once(probe,"listening");const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
+ const child=spawn("python3",[path.join(__dirname,"../scripts/serve_pwa_preview.py"),root,"--port",String(port)],{stdio:"ignore"});
+ try{
+  let response;
+  for(let i=0;i<30;i++){try{response=await fetch(`http://127.0.0.1:${port}/site-version.json`);if(response.ok)break;}catch{} await new Promise(resolve=>setTimeout(resolve,100));}
+  assert.ok(response?.ok,"loopback preview server starts");
+  assert.deepEqual(await response.json(),{mainSha:"a".repeat(40)});
+  const entry=await fetch(`http://127.0.0.1:${port}/web-preview/`);assert.equal(entry.status,200);assert.match(entry.headers.get("content-type"),/text\/html/);assert.match(await entry.text(),/setup\.mjs/);
+  const module=await fetch(`http://127.0.0.1:${port}/web-preview/setup.mjs`);assert.equal(module.status,200);assert.match(module.headers.get("content-type"),/javascript/);assert.match(await module.text(),/synthetic=true/);
+ }finally{child.kill();await once(child,"exit").catch(()=>{});fs.rmSync(root,{recursive:true,force:true});}
 });
