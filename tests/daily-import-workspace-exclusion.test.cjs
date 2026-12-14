@@ -48,7 +48,7 @@ for (const flag of ['workspaceConnectionBusy', 'postConnectionScanBusy', 'worksp
   });
 }
 
-const queueStart = source.indexOf('    const connectedRoot=model.root;\n    // Let the first interactive frame settle.');
+const queueStart = source.indexOf('    const connectedRoot=model.root;\n    const connectedAuthorityEpoch=writeAuthority.authorityEpoch;');
 const queueEnd = source.indexOf('\n  async function postConnectReconciliation(', queueStart);
 assert.ok(queueStart >= 0 && queueEnd > queueStart);
 const queuedChecks = source.slice(queueStart, queueEnd);
@@ -62,6 +62,7 @@ function queueFixture() {
     writeAuthority: { canWrite: true },
     workspaceConnectionBusy: false, workspaceRecoveryBusy: false,
     postConnectionScanBusy: false,
+    manualWorkspacePickerOpen: false,
     folderWatch: { busy: false },
     dailyImportBusy: false,
     appointmentImportBusy: false,
