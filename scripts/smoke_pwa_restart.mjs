@@ -141,7 +141,7 @@ async function assertPublishedViews(page){
  await page.getByRole('button',{name:/^Advisor meeting$/i}).click();
  await page.locator('#view-meeting.active').waitFor({state:'visible'});
  const meeting=await page.evaluate(()=>{const value=globalThis.__moondogSapr?.latestVerifiedMeetingSnapshot();return value?{gross:value.store.cpGross,days:value.saprDaysCompleted,totalDays:value.saprTotalDays}:null;});
- assert.deepEqual(meeting,{gross:STORE_GROSS,days:SAPR_DAYS_WORKED,totalDays:SAPR_DAYS_TOTAL},'Rendered meeting must use the same verified source/days');
+ assert.deepEqual(meeting,{gross:STORE_GROSS,days:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL},'Rendered meeting must use the same verified source/days');
  assert.ok((await page.locator('#view-meeting').innerText()).trim().length>50,'Real meeting UI must render');
  await page.getByRole('button',{name:/^Advisor performance$/i}).click();
  // The canonical Home and meeting share a verified SAPR source, but the
