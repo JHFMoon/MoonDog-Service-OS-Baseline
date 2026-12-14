@@ -356,14 +356,14 @@ try{
   async function importRo(revision){
    await page.getByRole('button',{name:'Tools',exact:true}).click();
    await page.getByRole('button',{name:'Import or refresh data',exact:true}).click();
-   const data=await page.evaluate(({name,code,revision})=>{
+   const data=await page.evaluate(({name,code,revision,openDate})=>{
     const book=XLSX.utils.book_new();
     const rows=[['SYNTHETIC source for '+name+' '+code],
      ['RO Number','Advisor','Advisor Number','Customer','Vehicle','Status','Opened','Total'],
-     ['900001','Synthetic Advisor','101','SYNTHETIC Customer','SYNTHETIC Vehicle','Working',`${Number(SAPR_PERIOD_END.slice(5,7))}/${Number(SAPR_PERIOD_END.slice(8,10))}/${SAPR_PERIOD_END.slice(0,4)}`,100+revision]];
+     ['900001','Synthetic Advisor','101','SYNTHETIC Customer','SYNTHETIC Vehicle','Working',`${Number(openDate.slice(5,7))}/${Number(openDate.slice(8,10))}/${openDate.slice(0,4)}`,100+revision]];
     XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'Open ROs');
     return Array.from(new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'})));
-   },{name:STORE_NAME,code:STORE_CODE,revision});
+   },{name:STORE_NAME,code:STORE_CODE,revision,openDate:SAPR_PERIOD_END});
    const name='synthetic-open-ro-'+revision+'.xlsx';
    await page.locator('#dailyTools input[type=file]').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(data)});
    await waitForAsyncCondition(page,async name=>{
