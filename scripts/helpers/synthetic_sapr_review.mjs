@@ -6,7 +6,7 @@ const SYNTHETIC_STORES = new Set([
 export async function acceptSyntheticSaprReview(dialog, { fileName, storeName, storeCode }) {
   const expected =
     `Review SAPR import: ${fileName}\n\n` +
-    `Confirm the original workbook is for ${storeName} (${storeCode}), and verify its complete date range and advisor detail before saving. ` +
+    `Confirm the original workbook is for ${storeName} (${storeCode}), and verify its complete date range (2026-11-01 through 2026-11-19) and advisor detail before saving.\n\nFirst-seen advisors: Synthetic Advisor (101). ` +
     "This unsigned report cannot prove source dealership automatically. Continue?";
   const authorized = fileName === "synthetic-sapr.xlsx" &&
     SYNTHETIC_STORES.has(`${storeName}\u0000${storeCode}`);
