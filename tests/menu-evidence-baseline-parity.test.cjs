@@ -14,6 +14,7 @@ function production(start, end, label) {
 const rawMenu = production("  function menuMeetingEvidence(metric)", "  function csiMetricEvidence(", "Menu display evidence");
 const activeWrapper = production("  const rawVirMeetingEvidence=virMeetingEvidence,rawMenuMeetingEvidence=menuMeetingEvidence;", "  function meetingGrossWindowTotal(", "active evidence confidence wrapper");
 const baseline = production("  function meetingCurrentMetrics()", "  // Distinct triggers (connection, timer, Settings)", "Meeting-cycle stored comparison selector");
+const verifiedCsi = production("  function verifiedCurrentCsiSurveys(", "  function verifiedCsiNoResponses(", "verified CSI survey guard");
 
 function fixture(presentation, penetration=37) {
   const snapshot = {
@@ -46,7 +47,7 @@ function fixture(presentation, penetration=37) {
         dependencies.every(source => source.safeForCurrent === true &&
           source.reportPeriodVerified === true)})
   });
-  vm.runInContext(rawMenu + "\n" + activeWrapper + "\n" + baseline +
+  vm.runInContext(verifiedCsi + "\n" + rawMenu + "\n" + activeWrapper + "\n" + baseline +
     "\nthis.api={menuEvidence:menuMeetingEvidence,cycle:meetingCurrentMetrics};", ctx);
   return {snapshot,sourceHealth,evidence: metric=>ctx.api.menuEvidence(metric), cycle:()=>ctx.api.cycle()};
 }
