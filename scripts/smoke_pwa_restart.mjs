@@ -469,6 +469,11 @@ try{
  assert.match(await page.locator('body').innerText(),/Guided Setup|Home|Advisor/i);
  if(process.env.PWA_SAPR==='1'){
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
+  await page.waitForFunction(({gross,pace})=>{
+   const view=document.querySelector('#view-performance.active');
+   return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
+    view.innerText.includes('Month pace: $'+pace);
+  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
   assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
   assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
   await settledSnapshot(page);assertOperational(await readOperational(page));
