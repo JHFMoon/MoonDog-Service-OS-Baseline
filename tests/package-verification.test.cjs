@@ -117,7 +117,7 @@ test("Beta package metadata identifies the beta version", async () => {
 test("historical Beta packages require an exact version and repository-pinned digest authority", async () => {
   const version = "0.10.18-beta.458";
   const historyUrl = "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/package-history.json";
-  const bytes = fs.readFileSync(path.join(__dirname, "..", "updates", "packages", `moondog-${version}.json`));
+  const bytes = payload;
   const hash = createHash("sha256").update(bytes).digest("hex");
   const history = { format: "moondog-package-history", formatVersion: 1, versions: {
     [version]: { version, channel: "beta", minimumCompatibleVersion: "0.10.9",
