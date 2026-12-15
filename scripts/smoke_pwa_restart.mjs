@@ -214,19 +214,21 @@ async function settledSnapshot(page){
 }
 async function waitForDurableMeetingBaseline(page){
  await waitForAsyncCondition(page,async()=>{
-  const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
-  let d=await navigator.storage.getDirectory();
-  for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
-  const baseline=JSON.parse(await(await(await d.getFileHandle('meeting-cycle.json')).getFile()).text());
-  const count=Object.values(baseline.metrics||{}).filter(metric=>Number.isFinite(metric?.value)).length;
-  if(!baseline.cycleStart||count<1)return false;
-  const history=await d.getDirectoryHandle('history');
-  for await(const [name,handle] of history.entries()){
-   if(handle.kind!=='file'||!name.endsWith('.json')||name.startsWith('.moondog-txn-'))continue;
-   let event;try{event=JSON.parse(await(await handle.getFile()).text());}catch(_){continue;}
-   if(event.type==='meeting-cycle-baseline'&&event.details?.cycleStart===baseline.cycleStart&&event.details?.availableMetrics===count)return true;
-  }
-  return false;
+  try{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();
+   for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+   const baseline=JSON.parse(await(await(await d.getFileHandle('meeting-cycle.json')).getFile()).text());
+   const count=Object.values(baseline.metrics||{}).filter(metric=>Number.isFinite(metric?.value)).length;
+   if(!baseline.cycleStart||count<1)return false;
+   const history=await d.getDirectoryHandle('history');
+   for await(const [name,handle] of history.entries()){
+    if(handle.kind!=='file'||!name.endsWith('.json')||name.startsWith('.moondog-txn-'))continue;
+    let event;try{event=JSON.parse(await(await handle.getFile()).text());}catch(_){continue;}
+    if(event.type==='meeting-cycle-baseline'&&event.details?.cycleStart===baseline.cycleStart&&event.details?.availableMetrics===count)return true;
+   }
+   return false;
+  }catch(error){if(error?.name==='NotFoundError')return false;throw error;}
  },null,{timeout:90000,polling:250});
 }
 try{
