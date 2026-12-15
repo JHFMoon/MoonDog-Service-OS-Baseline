@@ -199,7 +199,7 @@ test('Performance tracker refuses an undated Open RO as a verified zero',()=>{
     freshness:require('../assets/freshness.js'),localDateKey:()=>'2026-11-02',
     sourceLineageLabel:e=>e.key==='openRo'?'Open RO · period unknown':'SAPR · verified',
     renderPerformanceBase:()=>{},renderPerformanceExecutive:()=>{},
-    renderCurrentMonthTrend:()=>{},renderControllables:()=>{},
+    renderCpGrossPaceTracker:()=>{},renderCurrentMonthTrend:()=>{},renderControllables:()=>{},
     document:{createElement:()=>({className:'',textContent:''})},
     trackerOpenCount:()=>{calculations++;return 0;},
     performanceFormat:value=>String(value)});
