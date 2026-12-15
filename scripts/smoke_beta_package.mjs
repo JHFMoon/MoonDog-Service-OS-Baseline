@@ -415,7 +415,7 @@ try {
     ready: document.readyState
   }));
   if (runtime.version !== beta.version || runtime.ready !== "complete" ||
-      !/Service Operations Dashboard/i.test(runtime.title) || pageErrors.length) {
+      !/Service Lane Desk/i.test(runtime.title) || pageErrors.length) {
     throw new Error(`Installed Beta runtime did not launch cleanly: ${JSON.stringify({ runtime, pageErrors })}`);
   }
   const workbookSource = new TextDecoder().decode(

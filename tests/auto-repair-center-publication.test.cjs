@@ -54,7 +54,7 @@ test("clean-install proof smoke-checks the local Repair Center without writing W
   assert.match(repairSmoke, /showDirectoryPicker/);
   assert.match(repairSmoke, /No files were changed or uploaded/);
   assert.doesNotMatch(repairSmoke, /writeFileSync|createWritable|requestPermission/);
-  assert.match(html, /href="https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\/"[^>]*>Open the official MoonDog Repair Center/);
+  assert.match(html, /href="https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\/"[^>]*>Open the Service Lane Desk Repair Center/);
   assert.doesNotMatch(html, /jhfmoon\.github\.io\/MoonDog-Service-OS\//,
     "the standalone guide must use the Baseline release site, not the original repository");
 });

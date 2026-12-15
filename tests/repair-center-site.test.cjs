@@ -27,7 +27,7 @@ test("homepage has one safe first action and essential progressive help",()=>{
   assert.match(landing,/Start on the/);
   assert.match(landing,/Microsoft Edge/);
   assert.match(landing,/Get verified repair tool/);
-  assert.match(landing,/href="\.\/local-install\.html">Install MoonDog on my computer/);
+  assert.match(landing,/href="\.\/local-install\.html">Install Service Lane Desk on my computer/);
   assert.match(landing,/Confirm your dealership name, store code and time zone/);
   assert.doesNotMatch(landing,/Start with synthetic testing/);
   assert.match(landing,/href="\.\/recovery-help\.html">Get safe recovery help/);
@@ -42,7 +42,7 @@ test("homepage has one safe first action and essential progressive help",()=>{
 
 test("fresh install is explicitly a new-store-only Stable flow, never an overwrite",()=>{
   assert.match(fresh,/id="freshConfirm"/);
-  assert.match(fresh,/brand-new MoonDog installation/);
+  assert.match(fresh,/brand-new Service Lane Desk installation/);
   assert.match(fresh,/not replacing an existing MoonDog installation/);
   assert.match(fresh,/id="download" class="button hidden"/);
   assert.match(fresh,/id="zipFile"[^>]*type="file"[^>]*disabled/);
