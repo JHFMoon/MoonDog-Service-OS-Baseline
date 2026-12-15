@@ -1,6 +1,6 @@
-# MoonDog Service Operations Dashboard
+# Service Lane Desk
 
-This repository contains the browser-based Service Operations Dashboard, its tests, documentation, and release tooling. The runtime starts at `index.html`; `00 - OPEN DASHBOARD.html` is the local launcher. New installs start with an empty Workspace. Workspace data and store configuration stay on the user's computer.
+This repository contains the browser-based Service Lane Desk application, its tests, documentation, and release tooling. The runtime starts at `index.html`; `00 - OPEN DASHBOARD.html` is the local launcher. New installs start with an empty Workspace. Workspace data and store configuration stay on the user's computer.
 
 ## Current channels
 
