@@ -51,7 +51,7 @@ try {
     assert.ok(verified, "Live site-version.json never matched the exact deployed main SHA");
   }
   await page.goto(siteBase ? base + "?verified=" + expectedSha : base, { waitUntil: "load" });
-  assert.match(await page.title(), /MoonDog Repair Center/);
+  assert.match(await page.title(), /Service Lane Desk — Setup and Repair/);
   assert.match(await page.locator("h1").innerText(), /Fix your dashboard/);
   assert.match(await page.locator("h1").innerText(), /Keep your data/);
   const check = page.getByRole("link", { name: "Check my installation" });
@@ -77,7 +77,7 @@ try {
   repairPage.on("pageerror", err => repairErrors.push(String(err)));
   const repairResponse = await repairPage.goto(siteBase ? repairUrl + "?verified=" + expectedSha : repairUrl, { waitUntil: "load" });
   if (siteBase) assert.equal(repairResponse.status(), 200, "Verified repair tool must be publicly reachable");
-  assert.match(await repairPage.title(), /Repair MoonDog/);
+  assert.match(await repairPage.title(), /Service Lane Desk Repair Center/);
   assert.equal(await repairPage.locator("#repair").isDisabled(), true, "No repair is possible before explicit folder choice");
   assert.equal(await repairPage.locator("#choose").isEnabled(), true);
   assert.match(await repairPage.locator("#status").innerText(), /Nothing has changed/);
