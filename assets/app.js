@@ -874,7 +874,7 @@
     const resolving = ["STARTING", "RESTORING SAVED CONNECTION", "PERMISSION REQUIRED", "CONNECTION ERROR"].includes(state);
     document.body.classList.toggle("connection-resolving", resolving);
     ui.connectButton.disabled = state === "STARTING" || state === "RESTORING SAVED CONNECTION";
-    if (state === "STARTING") { ui.permissionBadge.textContent = "Starting"; ui.connectButton.textContent = "Starting Service Operations Dashboard"; }
+    if (state === "STARTING") { ui.permissionBadge.textContent = "Starting"; ui.connectButton.textContent = "Starting Service Lane Desk"; }
     if (state === "RESTORING SAVED CONNECTION") { ui.permissionBadge.textContent = "Restoring saved folder"; ui.connectButton.textContent = "Restoring"; }
     if (state === "PERMISSION REQUIRED") { ui.permissionBadge.textContent = "Folder access required"; ui.connectButton.textContent = "Restore folder access"; ui.connectButton.disabled = false; }
     if (state === "SAVED HANDLE UNAVAILABLE") { ui.permissionBadge.textContent = "Folder not connected"; ui.connectButton.textContent = "Choose working folder"; ui.connectButton.disabled = false; }
