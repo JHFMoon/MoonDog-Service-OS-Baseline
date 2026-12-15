@@ -446,6 +446,8 @@ try{
   await settledSnapshot(page);manualRoReady=true;
   assertOperational(await readOperational(page));
   await importRo(1);assertOperational(await readOperational(page));
+  const coverageEditorPresent=await page.locator('#editCoveringAdvisor').count()===1;
+  if(coverageEditorPresent){
   // Exercise the full Open RO Worklist across the weekend handoff, not only
   // the single current Home task. All records and identifiers are synthetic.
   await page.getByRole('button',{name:'Tools',exact:true}).click();
@@ -493,10 +495,11 @@ try{
   assert.ok(coverageReadback.reviewDates.every(date=>date===monday),'all Monday promises remain saved across the full Worklist');
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'coverage state is visible on every Open RO Worklist row');
-  page.off('dialog',review);
-  await assertPublishedViews(page);
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
+  }else console.log(JSON.stringify({weekendWorklistCoverageDeferred:true,reason:'installed Stable predates this feature; Beta update proof follows'}));
+  page.off('dialog',review);
+  await assertPublishedViews(page);
  }
  if(fullJourney){
   const preserved=await settledSnapshot(page);
@@ -800,7 +803,11 @@ try{
   await page.waitForFunction(()=>!document.body.innerText.includes('Connect Service Operations Dashboard to begin'));
   await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
   assertLifecyclePreservation(beforeBeta,await settledSnapshot(page),'Beta app launch');
-  if(process.env.PWA_SAPR==='1'){assertOperational(await readOperational(page));await assertPublishedViews(page);}
+  if(process.env.PWA_SAPR==='1'){
+   assertOperational(await readOperational(page));
+   assert.equal(await page.locator('#editCoveringAdvisor').count(),1,'published Beta runtime must include the Worklist coverage editor');
+   await assertPublishedViews(page);
+  }
   if(advancedRecovery){
    assert.ok(saprWorkbookBytes,'Actual SAPR workbook required for scheduled intake proof');
    await settledSnapshot(page);await context.close();context=null;
