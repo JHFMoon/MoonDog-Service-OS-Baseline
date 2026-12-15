@@ -538,13 +538,15 @@ try {
           sha256:"a".repeat(64)
         });
       });
-    globalThis.MoonDogPackageVerification.verify = async () => ({
-      status:"verified", version:nextVersion, channel:"beta",
+    globalThis.MoonDogPackageVerification.verify = async options => ({
+      status:"verified", version:options?.version||nextVersion,
+      channel:(options?.version||nextVersion).includes("-beta.")?"beta":"stable",
       sha256:"a".repeat(64), migrationRequired:false,
-      minimumCompatibleVersion:"0.10.9"
+      minimumCompatibleVersion:"0.10.17"
     });
-    globalThis.MoonDogPackagePlan.dryRun = async () => ({
-      add:[], replace:["assets/app.js"], delete:[], unchanged:[], rejected:[]
+    globalThis.MoonDogPackagePlan.dryRun = async ({verifiedPackage}) => ({
+      add:[], replace:verifiedPackage.version===nextVersion?["assets/app.js"]:[],
+      delete:[], unchanged:[], rejected:[]
     });
     // Retain the real production installer for a separate denied-permission
     // browser proof; the phase-rendering fixture below is deliberately mocked.
@@ -646,12 +648,14 @@ try {
       status:"newer-version",version:nextVersion,channel:"beta",
       sha256,packageUrl:"https://example.test/synthetic-denied-folder"
     });
-    globalThis.MoonDogPackageVerification.verify = async () => ({
-      status:"verified",version:nextVersion,channel:"beta",sha256,bytes,
-      minimumCompatibleVersion:"0.10.9",migrationRequired:false
+    globalThis.MoonDogPackageVerification.verify = async options => ({
+      status:"verified",version:options?.version||nextVersion,
+      channel:(options?.version||nextVersion).includes("-beta.")?"beta":"stable",sha256,bytes,
+      minimumCompatibleVersion:"0.10.17",migrationRequired:false
     });
-    globalThis.MoonDogPackagePlan.dryRun = async () => ({
-      add:[],replace:["assets/app.js"],delete:[],unchanged:[],rejected:[]
+    globalThis.MoonDogPackagePlan.dryRun = async ({verifiedPackage}) => ({
+      add:[],replace:verifiedPackage.version===nextVersion?["assets/app.js"]:[],
+      delete:[],unchanged:[],rejected:[]
     });
     document.dispatchEvent(new Event("moondog-data"));
   }, syntheticNextVersion);

@@ -120,7 +120,7 @@ jobs:
           digest=hashlib.sha256(package.read_bytes()).hexdigest()
           manifest={"format":"moondog-update-channels","stable":{"version":"0.10.17"},
             "beta":{"version":"0.10.17-beta.999999","migrationRequired":False,
-              "minimumCompatibleVersion":"0.10.17","packageUrl":"https://example.invalid/synthetic/moondog-0.10.17-beta.999999.json",
+              "minimumCompatibleVersion":"0.10.17","packageUrl":"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/packages/synthetic/moondog-0.10.17-beta.999999.json",
               "sha256":digest}}
           (root/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
           PY

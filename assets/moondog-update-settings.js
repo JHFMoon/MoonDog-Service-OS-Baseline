@@ -877,6 +877,7 @@
         throw new Error("Selected installation changed before update installation; no files were modified.");
       const outcome = await global.MoonDogUpdateInstall.apply({ verifiedPackage: verified,
         appDirectoryHandle: selectedSystem, workspaceDirectoryHandle: selectedRoot,
+        trustedAllowlist: catalog, expectedPlan: plan, confirmed: true,
         onProgress: event => selectedRoot === appRoot() ?
           setProgress({ ...event, percent: Math.round(28 + (Math.max(0, Math.min(100, Number(event.percent) || 0)) * .72)) }) : undefined });
       // The durable installer journal belongs to the original selected copy.
