@@ -154,8 +154,14 @@ jobs:
           assert set(nav)=={"count","p50","p95","max"}
           assert nav["count"]==36 and 0<=nav["p50"]<=nav["p95"]<=nav["max"]
           if report["responsiveness"] is not None:
-              assert set(report["responsiveness"])=={"longTasks","maxLongTaskMs"}
-              assert all(isinstance(v,(int,float)) and v>=0 for v in report["responsiveness"].values())
+              response=report["responsiveness"]
+              assert set(response)=={"status","longTasks","maxLongTaskMs"}
+              assert response["status"] in {"observing","unsupported","unavailable"}
+              if response["status"]=="observing":
+                  assert all(isinstance(response[key],(int,float)) and response[key]>=0
+                             for key in ("longTasks","maxLongTaskMs"))
+              else:
+                  assert response["longTasks"] is None and response["maxLongTaskMs"] is None
           home=report["managerHomeDom"]
           assert set(home)=={"dataset","scope","rowCount","sampleCount","viewport","p50Ms","p95Ms","maxMs"}
           assert home["dataset"]=="synthetic-in-memory-manager-home"
