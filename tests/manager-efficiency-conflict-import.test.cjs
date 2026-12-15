@@ -402,6 +402,10 @@ test("Manager Home carries the verified Efficiency report period with its displa
 test("Manager Home marks missing Efficiency period as unverified rather than inferring coverage", () => {
   const start = app.indexOf("  function latestFamily(");
   const end = app.indexOf("  function renderAll()", start);
+  const labelStart = app.indexOf("  function sourceStatusLabel(");
+  const labelEnd = app.indexOf("  function sourceLineageLabel(", labelStart);
+  assert.ok(labelStart >= 0 && labelEnd > labelStart, "production source status label must exist");
+  const sourceLabel = app.slice(labelStart, labelEnd);
   const managerSourceGrid = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
   const context = vm.createContext({
     model: {
@@ -412,14 +416,16 @@ test("Manager Home marks missing Efficiency period as unverified rather than inf
     },
     ui: { managerSourceGrid },
     document: { createElement: () => ({ className: "", textContent: "", children: [], append(...items) { this.children.push(...items); } }) },
-    sourceFreshness: () => ({ status: "invalid", loaded: true, reportPeriodVerified: false, reason: "Unsupported synthetic report period" }),
+    sourceFreshness: () => ({ status: "invalid", loaded: true, reportPeriodVerified: false, reason: "The synthetic report has no verified reporting period." }),
     sourceLineageLabel: () => "Loaded · validation needed · Report period: Not verified · Last imported: Not verified",
     performanceFormat: (value, style) => style === "percent" ? Math.round(Number(value) * 100) + "%" : String(value ?? "—")
   });
-  vm.runInContext(app.slice(start, end) + "\nthis.renderManagerIntelligence = renderManagerIntelligence;", context);
+  vm.runInContext(sourceLabel + "\n" + app.slice(start, end) + "\nthis.renderManagerIntelligence = renderManagerIntelligence;", context);
   context.renderManagerIntelligence();
-  assert.match(renderedText(managerSourceGrid.children[2]), /Period unverified/);
-  assert.doesNotMatch(renderedText(managerSourceGrid.children[2]), /2026-10-26/);
+  const card = renderedText(managerSourceGrid.children[2]);
+  assert.match(card, /Invalid period · Review required/);
+  assert.match(card, /Report period: Not verified/);
+  assert.doesNotMatch(card, /2026-10-26/);
 });
 
 test("Performance trends never verify inconsistent retained Media ASR source periods", () => {
