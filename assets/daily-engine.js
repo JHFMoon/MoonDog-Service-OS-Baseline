@@ -321,7 +321,10 @@
     if(!meaningful&&m.managerReviewedOn===day)return null;
     let title='Review this RO';
     if(core===0)title='Resolve this RO question';else if(core===1||overdueTime||promisedToday)title='Follow up on this commitment';else if(core===2)title='Keep this commitment today';else if(m.communication==='Needs update')title='Update this customer';else if(/waiter/.test(text))title='Check this waiter';else if(/comeback/.test(text))title='Review this comeback';else if(stuck)title=stuck.title;else if(/parts/.test(text))title='Follow up on parts';else if(/authoriz|approv/.test(text))title='Follow up on approval';else if(/dispatch/.test(text))title='Check dispatch';else if(/diagnos/.test(text))title='Follow up on diagnosis';
-    return {id:`ro:${record.id}`,type:'ro',title,recordId:record.id,advisor:String(record.advisorCode||record.advisor||'unassigned'),rank,hard:rank<=3,age:Number(record.daysOpen)||0,deadline:validDate(m.reviewDate)?`${m.reviewDate}T${verifiedReviewTime}:00`:null,fingerprint:JSON.stringify(record),record};
+    const assignedAdvisor=String(record.advisorCode||record.advisor||'').trim(),coveringAdvisor=String(m.coveringAdvisor||'').trim();
+    return {id:`ro:${record.id}`,type:'ro',title,recordId:record.id,advisor:assignedAdvisor||'unassigned',assignedAdvisor,coveringAdvisor,
+      needsCoverage:m.needsCoverage===true,lastConfirmedContact:m.lastConfirmedContact||null,partsEta:Object.hasOwn(m,'partsEta')?m.partsEta:null,
+      rank,hard:rank<=3,age:Number(record.daysOpen)||0,deadline:validDate(m.reviewDate)?`${m.reviewDate}T${verifiedReviewTime}:00`:null,fingerprint:JSON.stringify(record),record};
   }
   const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn});
   root.MoonDogDailyEngine=api;if(typeof module!=='undefined')module.exports=api;

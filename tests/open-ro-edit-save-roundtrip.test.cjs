@@ -53,7 +53,7 @@ const originalState = {
   }
 };
 const hostCopy = value => JSON.parse(JSON.stringify(value));
-function harness(failPath = null, failOnce = false, productionDraftFlow = false, productionHistory = false) {
+function harness(failPath = null, failOnce = false, productionDraftFlow = false, productionHistory = false, writeDenied = false) {
   let failedOnce = false;
   const files = new Map();
   const directories = new Set(["data", "backups"]);
@@ -97,6 +97,7 @@ function harness(failPath = null, failOnce = false, productionDraftFlow = false,
     editStatusDetailOther: { value: "" },
     editCommunication: { value: "Updated" },
     editOwner: { value: "Synthetic Assigned Owner" },
+    editCoveringAdvisor: { value: "" },
     editNote: { value: "Synthetic follow-up saved" },
     editAdminBlocker: { value: "" },
     editAdminTaskDate: { value: "" },
@@ -119,7 +120,10 @@ function harness(failPath = null, failOnce = false, productionDraftFlow = false,
     connectedNativeRoot: null,
     scheduleAuthorityRevalidation: () => {},
     openEdit: () => {},
-    writeAuthority: { requireWrite() {} },
+    writeAuthority: { canWrite: !writeDenied, requireWrite() { if(writeDenied) throw new Error("Synthetic write permission denied"); } },
+    configuredAdvisors: () => [{number:"202",name:"Synthetic Covering Advisor",active:true}],
+    validAdvisorIdentity: (number,name) => /^\d+$/.test(String(number)) && Boolean(name),
+    advisorDisplayName: (_number,advisor) => advisor.name,
     MoonDogMaintenance: {
       async safeWrite(_io, name, bytes) {
         if (name === failPath && (!failOnce || !failedOnce)) {
@@ -199,6 +203,53 @@ test("Open RO production save verifies read-back, preserves source/manual fields
   assert.deepStrictEqual(record.management.adminCloseout, originalState.records[0].management.adminCloseout);
   assert.equal(h.finishCount, 1, "post-save UI completion runs only after production read-back succeeds");
   assert.ok(h.diagnostics.some(item => item.kind === "DURABLE WRITE"));
+});
+
+test("coverage choice saves and reloads without changing assigned advisor or Monday promise",async()=>{
+  const h=harness();
+  h.model.state.records[0].advisor="Synthetic Assigned Advisor";
+  h.model.state.records[0].advisorCode="101";
+  Object.assign(h.model.state.records[0].management,{owner:"Synthetic DMS Owner",ownerAssignmentSource:"source-report",reviewTime:"10:00",partsEta:null});
+  h.ui.editCoveringAdvisor.value="202";
+  assert.equal(await h.context.saveForTest({preventDefault(){}}),true);
+  let loaded=await h.context.readForTest(h.context.statePathForTest,null);
+  assert.equal(loaded.records[0].advisor,"Synthetic Assigned Advisor");
+  assert.equal(loaded.records[0].advisorCode,"101");
+  assert.equal(loaded.records[0].management.coveringAdvisor,"202");
+  assert.equal(loaded.records[0].management.needsCoverage,false);
+  assert.equal(loaded.records[0].management.reviewDate,"2026-10-26");
+  assert.equal(loaded.records[0].management.reviewTime,"10:00");
+  assert.equal(loaded.records[0].management.partsEta,null,"unknown parts ETA remains separate from the callback promise");
+  h.model.state=hostCopy(loaded); // production readJson result used as the next load
+  assert.equal(h.model.state.records[0].management.coveringAdvisor,"202");
+
+  const needs=harness();needs.ui.editCoveringAdvisor.value="needs-coverage";
+  assert.equal(await needs.context.saveForTest({preventDefault(){}}),true);
+  loaded=await needs.context.readForTest(needs.context.statePathForTest,null);
+  assert.equal(loaded.records[0].management.needsCoverage,true);
+  assert.equal(loaded.records[0].management.coveringAdvisor,"");
+  assert.equal(loaded.records[0].management.reviewDate,"2026-10-26");
+});
+
+test("no-change and stale roster coverage choices preserve state safely",async()=>{
+  const h=harness();h.model.state.records[0].management.coveringAdvisor="303";h.model.state.records[0].management.needsCoverage=false;
+  h.ui.editCoveringAdvisor.value="";
+  assert.equal(await h.context.saveForTest({preventDefault(){}}),true);
+  let loaded=await h.context.readForTest(h.context.statePathForTest,null);
+  assert.equal(loaded.records[0].management.coveringAdvisor,"303");
+  assert.equal(loaded.records[0].management.needsCoverage,false);
+  const stale=harness();stale.ui.editCoveringAdvisor.value="999";
+  const before=hostCopy(stale.model.state);
+  await assert.rejects(stale.context.saveForTest({preventDefault(){}}),/current advisor from this Workspace roster/);
+  assert.deepStrictEqual(hostCopy(stale.model.state),before);
+});
+
+test("denied Workspace write authority leaves the assigned advisor, coverage, and deadline untouched",async()=>{
+  const h=harness(null,false,false,false,true);h.ui.editCoveringAdvisor.value="202";
+  const before=hostCopy(h.model.state);
+  assert.equal(await h.context.saveForTest({preventDefault(){}}),undefined,"production save does not acknowledge a denied durable write");
+  assert.deepStrictEqual(hostCopy(h.model.state),before);
+  assert.equal(h.files.size,0,"no synthetic Workspace file is written without authority");
 });
 
 
