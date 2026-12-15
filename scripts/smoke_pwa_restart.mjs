@@ -494,7 +494,12 @@ try{
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'coverage state is visible on every Open RO Worklist row');
   await page.reload();
+  await page.waitForFunction(()=>!document.body.innerText.includes('Connect Service Operations Dashboard to begin'),{},{timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'),{},{timeout:60000});
+  await settledSnapshot(page);
   await page.getByRole('button',{name:'Open RO Control',exact:true}).click();
+  await page.locator('#clearFilters').click();
+  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
   assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app restart');
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'all coverage labels persist after app restart');
