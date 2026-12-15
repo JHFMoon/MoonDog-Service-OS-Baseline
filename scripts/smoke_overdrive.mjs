@@ -994,11 +994,16 @@ try{
                   const meetingFreshness=document.getElementById("meetingV3Freshness")?.textContent?.trim()||"";
                   const meetingComparison=document.getElementById("meetingV3GrossPrior")?.textContent?.trim()||"";
                   // The shell starts as WAITING FOR VERIFIED SOURCES / PRIOR 7
-                  // DAYS UNAVAILABLE. Only completed renderMeetingV3Accurate()
-                  // changes both to these safe rendered source/no-source labels.
+                  // DAYS UNAVAILABLE. The current renderer replaces those with
+                  // all four source states and either a verified comparison or
+                  // an explicit unavailable-period explanation.
                   const meetingReady=v!=="meeting"||Boolean(
-                    meetingFreshness.startsWith("UPDATED THROUGH ")&&
-                    meetingComparison.startsWith("Previous 7"));
+                    meetingFreshness.startsWith("SAPR ")&&
+                    meetingFreshness.includes(" · CSI ")&&
+                    meetingFreshness.includes(" · MENU ")&&
+                    meetingFreshness.includes(" · VIR ")&&
+                    (meetingComparison.startsWith("Previous 7 days · ")||
+                     meetingComparison==="Previous 7-day comparison not available"));
                   return {ms,active:!!target?.classList.contains("active"),rows,performanceReady,meetingReady};
                 },view);
                 if(!measurement.active||(view==="open-ro"&&measurement.rows<1)||!measurement.performanceReady||!measurement.meetingReady)
