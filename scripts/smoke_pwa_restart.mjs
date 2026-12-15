@@ -446,9 +446,57 @@ try{
   await settledSnapshot(page);manualRoReady=true;
   assertOperational(await readOperational(page));
   await importRo(1);assertOperational(await readOperational(page));
+  // Exercise the full Open RO Worklist across the weekend handoff, not only
+  // the single current Home task. All records and identifiers are synthetic.
+  await page.getByRole('button',{name:'Tools',exact:true}).click();
+  await page.getByRole('button',{name:'Import or refresh data',exact:true}).click();
+  const weekendWorkbook=await page.evaluate(({storeName,storeCode,openDate})=>{
+   const book=XLSX.utils.book_new(),rows=[['SYNTHETIC Saturday-to-Monday handoff '+storeName+' '+storeCode],
+    ['RO Number','Advisor','Advisor Number','Customer','Vehicle','Status','Opened','Total']];
+   for(let i=0;i<7;i++)rows.push([i===0?'900001':String(900010+i),'Synthetic Advisor','101','SYNTHETIC Customer '+(i+1),'SYNTHETIC Vehicle','Working',`${Number(openDate.slice(5,7))}/${Number(openDate.slice(8,10))}/${openDate.slice(0,4)}`,100+i]);
+   XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'Open ROs');
+   return Array.from(new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'})));
+  },{storeName:STORE_NAME,storeCode:STORE_CODE,openDate:SAPR_PERIOD_END});
+  const weekendFile='synthetic-open-ro-weekend.xlsx';
+  await page.locator('#dailyTools input[type=file]').setInputFiles({name:weekendFile,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(weekendWorkbook)});
+  await waitForAsyncCondition(page,async name=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+   const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
+   return state.source?.fileName===name&&state.records?.length===7;
+  },weekendFile,{timeout:60000});
+  await page.getByRole('button',{name:'Open RO Control',exact:true}).click();
+  await page.locator('#clearFilters').click();
+  const worklistRows=page.locator('#roTable tr[data-id]');
+  await worklistRows.first().waitFor({state:'visible'});
+  assert.equal(await worklistRows.count(),7,'the complete Worklist shows all seven due follow-ups');
+  const worklistRecords=await worklistRows.evaluateAll(rows=>rows.map(row=>({id:row.dataset.id,ro:row.querySelector('td')?.textContent?.trim()})));
+  const mondayDate=new Date(SAPR_PERIOD_END+'T12:00:00Z'),mondayOffset=(8-mondayDate.getUTCDay())%7||7;
+  mondayDate.setUTCDate(mondayDate.getUTCDate()+mondayOffset);
+  const monday=mondayDate.toISOString().slice(0,10);
+  for(const {id,ro} of worklistRecords){
+   await page.locator(`#roTable button[data-id="${id}"]`).click();
+   await page.locator('#editDialog').waitFor({state:'visible'});
+   await page.locator('#editCoveringAdvisor').selectOption('needs-coverage');
+   if(ro!=='900001')await page.locator('#editNextAction').fill('Confirm synthetic Monday callback '+id);
+   await page.locator('#editReviewDate').fill(monday);
+   await page.locator('#saveRecordClose').click();
+   await page.locator('#editDialog').waitFor({state:'hidden'});
+  }
+  const coverageReadback=await page.evaluate(async()=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+   const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
+   return {count:state.records.length,needsCoverage:state.records.filter(row=>row.management?.needsCoverage===true).length,reviewDates:state.records.map(row=>row.management?.reviewDate)};
+  });
+  assert.equal(coverageReadback.count,7);assert.equal(coverageReadback.needsCoverage,7);
+  assert.ok(coverageReadback.reviewDates.every(date=>date===monday),'all Monday promises remain saved across the full Worklist');
+  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
+   'coverage state is visible on every Open RO Worklist row');
   page.off('dialog',review);
   await assertPublishedViews(page);
-  console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true}));
+  console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
+   weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
  }
  if(fullJourney){
   const preserved=await settledSnapshot(page);
@@ -489,6 +537,13 @@ try{
  assertLifecyclePreservation(before,await snapshot(page),'Offline process restart');
  assert.match(await page.locator('body').innerText(),/Guided Setup|Home|Advisor/i);
  if(process.env.PWA_SAPR==='1'){
+  await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
+  await page.locator('#clearFilters').click();
+  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app process restart');
+  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
+   'all coverage labels persist after app process restart');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
