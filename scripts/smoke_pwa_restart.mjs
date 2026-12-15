@@ -466,6 +466,7 @@ try{
    return state.source?.fileName===name&&state.records?.length===7;
   },weekendFile,{timeout:60000});
   await page.getByRole('button',{name:'Open RO Control',exact:true}).click();
+  await page.locator('#clearFilters').click();
   const worklistRows=page.locator('#roTable tr[data-id]');
   await worklistRows.first().waitFor({state:'visible'});
   assert.equal(await worklistRows.count(),7,'the complete Worklist shows all seven due follow-ups');
