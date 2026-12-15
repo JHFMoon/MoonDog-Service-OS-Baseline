@@ -478,6 +478,7 @@ try{
    await page.locator(`#roTable button[data-id="${id}"]`).click();
    await page.locator('#editDialog').waitFor({state:'visible'});
    await page.locator('#editCoveringAdvisor').selectOption('needs-coverage');
+   await page.locator('#editNextAction').fill('Confirm synthetic Monday callback '+id);
    await page.locator('#editReviewDate').fill(monday);
    await page.locator('#saveRecordClose').click();
    await page.locator('#editDialog').waitFor({state:'hidden'});
