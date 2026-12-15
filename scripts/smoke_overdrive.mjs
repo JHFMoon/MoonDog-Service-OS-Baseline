@@ -1351,10 +1351,17 @@ try{
               }),
               await measureScreenTask("meeting-source-readiness",async()=>{
                 await taskNavigate("meeting");
-                await connectedPage.waitForFunction(()=>document.getElementById("meetingV3Range")?.textContent?.includes("WAITING FOR VERIFIED SAPR")&&document.getElementById("meetingV3Freshness")?.textContent?.includes("AWAITING DATA"),null,{timeout:5000});
+                await connectedPage.waitForFunction(()=>{
+                  const period=document.getElementById("meetingV3Range")?.textContent?.trim()||"";
+                  const freshness=document.getElementById("meetingV3Freshness")?.textContent?.trim()||"";
+                  const sources=freshness.split(" · ");
+                  return period==="WAITING FOR VERIFIED SAPR"&&
+                    ["SAPR","CSI","MENU","VIR"].every(label=>sources.some(source=>source.startsWith(label+" ")));
+                },null,{timeout:5000});
                 const period=await connectedPage.locator("#meetingV3Range").innerText();
                 const readiness=await connectedPage.locator("#meetingV3Freshness").innerText();
-                if(!period.includes("WAITING FOR VERIFIED SAPR")||!readiness.includes("AWAITING DATA"))
+                if(period!=="WAITING FOR VERIFIED SAPR"||!readiness.startsWith("SAPR ")||
+                   !["CSI","MENU","VIR"].every(label=>readiness.includes(" · "+label+" ")))
                   throw Error("Meeting scoreboard did not identify its missing verified sources");
                 return period+"; "+readiness;
               }),
