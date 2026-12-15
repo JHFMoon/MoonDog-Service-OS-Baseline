@@ -130,13 +130,15 @@ test("update offer and preview expire on channel/check changes; recovery reflect
 
 test("System Updates exposes a live progress bar, percentage, detail text, and awaited progress callback", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "assets", "moondog-update-settings.js"), "utf8");
+  const install = fs.readFileSync(path.join(__dirname, "..", "updates", "install.js"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "assets", "product-settings.css"), "utf8");
   assert.match(source, /id="updateProgress"/);
   assert.match(source, /role="progressbar"/);
   assert.match(source, /id="updateProgressPercent"/);
   assert.match(source, /id="updateProgressDetail"/);
   assert.match(source, /aria-valuenow/);
-  assert.match(source, /onProgress:\s*event\s*=>\s*setProgress/);
+  assert.match(source, /onProgress:\s*event\s*=>\s*selectedRoot\s*===\s*appRoot\(\)\s*\?\s*setProgress\(/);
+  assert.match(install, /async function progress\(callback, value\)\s*\{[\s\S]*?await callback\(value\)/);
   assert.match(source, /requestAnimationFrame/);
   assert.match(css, /\.update-progress-track/);
   assert.match(css, /\.update-progress\.warning/);
