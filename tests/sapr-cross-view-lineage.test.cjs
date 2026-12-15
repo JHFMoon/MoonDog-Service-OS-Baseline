@@ -31,6 +31,7 @@ const sourceExpectation = extract("  function sourceExpectation(", "  function s
 const csiReportedPeriod = extract("  function csiReportedPeriod(", "  function sourceFreshness(", "CSI report period");
 const sourceFreshness = extract("  function sourceFreshness(", "  function sourceStatusLabel(", "Home source freshness");
 const sourceStatusLabel = extract("  function sourceStatusLabel(", "  function advisorNextWin(", "Home source status");
+const verifiedCsi = extract("  function currentCsiSurveys(", "  function latestCsiRefreshDate(", "verified CSI survey selection");
 const reportNeeds = extract("  function reportNeeds(", "  function latestSupplementalFamily(", "Home source health needs");
 const homeRenderer = extract("  function renderOverviewIntelligence() {", "  const renderOverviewIntelligenceBase", "Home source health renderer");
 
@@ -137,6 +138,7 @@ test("one synthetic SAPR snapshot keeps its period and working-day basis across 
     configuredNumber: value => Number(value),
     lastDayOfMonth: month => month + "-31",
     localDateKey: () => "2026-10-22",
+    validCoverageDate: value => freshness.validDateKey(value) ? value : "",
     businessTimeZone: () => "America/Los_Angeles",
     freshness: { ...require("../assets/freshness.js"), timeParts: () => ({ hour: 12 }) },
     standard: key => key === "cpElr" ? 150 : key === "cpHoursPerRo" ? 1.8 : key === "mediaViewed" ? 80 : key === "texting" ? 90 : 0,
@@ -155,6 +157,7 @@ test("one synthetic SAPR snapshot keeps its period and working-day basis across 
   });
   vm.runInContext([
     saprParser, historyWriter, importer, entity, delta, plan, saprSnapshotSelector, performanceView, meeting,
+    sourceExpectation, csiReportedPeriod, sourceFreshness,
     "this.api = { importPerformanceFile, performanceEntity, performancePlan, renderPerformance, meetingAdvisorTv };"
   ].join("\n"), context);
 
@@ -178,7 +181,7 @@ test("one synthetic SAPR snapshot keeps its period and working-day basis across 
     at: "2026-10-22T12:00:00Z",
     type: "performance-import",
     summary: "Added performance snapshot for 2026-10-21",
-    details: { date: "2026-10-21", periodStart: "2026-10-01", periodEnd: "2026-10-21", fileName: "synthetic-sapr.xlsx", advisors: 1, rawCopyRetained: false, sourceSha256: expectedSourceSha256 }
+    details: { date: "2026-10-21", periodStart: "2026-10-01", periodEnd: "2026-10-21", fileName: "synthetic-sapr.xlsx", advisors: 1, rawCopyRetained: false, sourceSha256: expectedSourceSha256, sourceStoreConfidence: "configured-destination-only", sourceModifiedAt: "" }
   }], "the actual production history writer must persist report date, exact source period, source identity, and copy policy only after durable performance read-back");
   const archive = backupFunctions(app, model, "2026-10-22");
   const { bytes } = await archive.createBackupBytes("Synthetic SAPR");
@@ -291,6 +294,7 @@ test("one synthetic SAPR snapshot keeps its period and working-day basis across 
   homeContext.localDateKey = (value = new Date()) => homeContext.freshness.dateKey(value, "UTC");
   vm.runInContext([
     saprSnapshotSelector,
+    verifiedCsi,
     sourceExpectation,
     csiReportedPeriod,
     sourceFreshness,
