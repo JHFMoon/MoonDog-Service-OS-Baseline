@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const {createHash} = require("node:crypto");
 
 const app = fs.readFileSync(path.join(__dirname, "..", "assets", "app.js"), "utf8");
 const backupStart = app.indexOf("  async function createBackupNow()");
@@ -25,14 +26,15 @@ function fixture(directory, readFileBytes) {
     model, ui, directory, readFileBytes,
     document: {addEventListener: (name, listener) => { listeners[name] = listener; }},
     Option: function(label, value) { this.label = label; this.value = value; },
+    sha256: async bytes => createHash("sha256").update(bytes).digest("hex"),
     validateBackupBytes: async bytes => ({manifest: {
       createdAt: "2026-11-04T18:00:00Z",
       label: bytes[0] === 1 ? "Synthetic A" : "Synthetic B",
       appVersion: "test-version", recordCounts: {openRos: 1}
     }})
   });
-  vm.runInContext(app.slice(backupStart, end) + "\nthis.scan = scanRecoveryBackups; this.selectBackup = refreshRecoveryBackupSelection; this.create = createBackupNow;", context);
-  return {model, ui, select, scan: context.scan, selectBackup: context.selectBackup, listeners, context};
+  vm.runInContext(app.slice(backupStart, end) + "\nthis.scan = scanRecoveryBackups; this.selectBackup = refreshRecoveryBackupSelection; this.create = createBackupNow; this.catalogue = () => recoveryBackupCatalogue;", context);
+  return {model, ui, select, scan: context.scan, selectBackup: context.selectBackup, catalogue: context.catalogue, listeners, context};
 }
 
 function backupDirectory(id, beforeGet = async () => {}) {
@@ -84,10 +86,13 @@ test("a pending backup verification cannot re-enable Restore after changing Work
   let release, reading;
   const blocked = new Promise(resolve => { release = resolve; });
   const started = new Promise(resolve => { reading = resolve; });
-  const home = fixture(async () => backupDirectory(home.model.root.id), async () => {
-    reading();
-    await blocked;
-    return Uint8Array.of(1);
+  const home = fixture(async () => backupDirectory(home.model.root.id), async ([, name]) => {
+    if (name.includes(" A.zip")) {
+      reading();
+      await blocked;
+      return Uint8Array.of(1);
+    }
+    return Uint8Array.of(2);
   });
   await home.scan();
   home.select.value = home.select.options[1].value;
@@ -107,6 +112,8 @@ test("a pending backup verification cannot re-enable Restore after changing Work
   home.select.value = home.select.options[1].value;
   await home.selectBackup();
   assert.equal(home.ui.restoreBackup.disabled, false);
+  assert.equal(home.catalogue().selection.archiveSha256,
+    createHash("sha256").update(Uint8Array.of(2)).digest("hex"), "B selection must be validated from B's bytes");
   assert.match(home.ui.restoreBackupDetails.textContent, /VALIDATED/);
 });
 

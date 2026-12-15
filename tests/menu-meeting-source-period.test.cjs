@@ -18,6 +18,7 @@ function extract(start, end, label) {
 
 const menuValidator = extract("  function verifiedMenuTrendReleases(", "  function trendCoverageAudit(", "Menu period validator");
 const sourceEvidence = extract("  function sourceFreshness(", "  function metricDependencyEvidence(", "shared source freshness");
+const csiReportedPeriod = extract("  function csiReportedPeriod(", "  function verifiedVirSourceObservationDate(", "verified CSI report-period authority");
 const menuEvidence = extract("  function menuMeetingEvidence(metric)", "  function csiMetricEvidence(", "Menu Meeting evidence");
 const meeting = extract("  function meetingAdvisorTv(", "  function renderMeetingArenaStore(", "active Meeting renderer");
 const menuImporter = extract("  async function importMenuSalesFile(", "  const CSI_ADVISOR_CODES =", "Menu Sales importer");
@@ -75,7 +76,7 @@ function fixture(releaseWeek) {
     compactMoney: value => "$" + Math.round(value / 1000) + "K",
     meetingEscape: value => String(value ?? "")
   });
-  vm.runInNewContext(menuValidator + "\n" + reportedSaprDays + "\n" + sourceEvidence + "\n" + managerComparison + "\n" + menuImporter + "\n" + menuEvidence + "\n" + meeting +
+  vm.runInNewContext(menuValidator + "\n" + reportedSaprDays + "\n" + csiReportedPeriod + "\n" + sourceEvidence + "\n" + managerComparison + "\n" + menuImporter + "\n" + menuEvidence + "\n" + meeting +
     "\nthis.api={importMenuSalesFile,menuMeetingEvidence,meetingAdvisorTv};", context);
   const latest = {
     periodStart: "2026-10-01",

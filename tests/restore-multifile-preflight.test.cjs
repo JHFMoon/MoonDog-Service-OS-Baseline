@@ -17,12 +17,21 @@ function extract(begin,end){
 const preflight=extract("  function sameRestoreValue(","  async function replaceHistoryFromBackup(");
 const identity=extract("  function hasExistingOperationalStateForRestore(","  async function restoreSelectedBackup()");
 const restore=extract("  async function restoreSelectedBackup()","  function latestImportSummary()");
+const catalogueStart=app.indexOf("  async function scanRecoveryBackups()");
+const catalogueEnd=app.indexOf("  function showRecoveryBackupMessage(",catalogueStart);
+const catalogueMessageEnd=app.indexOf("\n  document.addEventListener(\"moondog-workspace-changing\"",catalogueEnd);
+const selectionStart=app.indexOf("  async function refreshRecoveryBackupSelection()",catalogueMessageEnd);
+const selectionEnd=app.indexOf("  // A validated backup can become stale",selectionStart);
+assert.ok(catalogueStart>=0&&catalogueEnd>catalogueStart&&catalogueMessageEnd>catalogueEnd&&selectionStart>catalogueMessageEnd&&selectionEnd>selectionStart,
+  "production backup catalogue and selection path must be available");
+const catalogue=app.slice(catalogueStart,catalogueEnd)+"\n"+app.slice(catalogueEnd,catalogueMessageEnd)+"\n"+app.slice(selectionStart,selectionEnd);
 const encode=value=>new TextEncoder().encode(value);
 const decode=bytes=>new TextDecoder().decode(bytes);
 const sha=async bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const missing=()=>Object.assign(Error("Synthetic file missing"),{name:"NotFoundError"});
 const denied=()=>Object.assign(Error("Synthetic permission denied"),{name:"NotAllowedError"});
 const canonical=["data/current-state.json","data/settings.json"];
+const selectedName="MoonDog Full Backup synthetic.zip";
 
 function fixture(options={}){
   const files=new Map([
@@ -38,16 +47,16 @@ function fixture(options={}){
     manifest:{entries:historyNames.map(p=>({path:p,size:files.get(p).length,sha256:crypto.createHash("sha256").update(files.get(p)).digest("hex")}))}
   };
   const selected={
-    manifest:{createdAt:"2026-01-01T00:00:00Z",appVersion:"synthetic"},
+    manifest:{createdAt:"2026-01-01T00:00:00Z",appVersion:"synthetic",label:"Synthetic backup",recordCounts:{openRos:1}},
     values:{"data/settings.json":{schemaVersion:4,store:{name:"synthetic",code:"9001"}}},
     zip:{file(){return{async:async()=>encode("synthetic-restore-payload")};}}
   };
-  const model={settings:{store:{name:"synthetic",code:"9001"}},recovery:{status:"Idle"}};
+  const model={root:{name:"Synthetic Workspace"},settings:{store:{name:"synthetic",code:"9001"}},recovery:{status:"Idle"}};
   const context=vm.createContext({
     BACKUP_FILES:Object.fromEntries(canonical.map(p=>[p,()=>{}])),
     readFileBytes:async parts=>{
       const p=parts.join("/");
-      if(p==="backups/selected.zip")return encode("selected");
+      if(p===`backups/${selectedName}`)return encode("selected");
       if(p==="backups/safety.zip")return encode("safety");
       if(options.deniedPath===p)throw denied();
       if(!files.has(p))throw missing();
@@ -58,6 +67,10 @@ function fixture(options={}){
       if(options.missingHistory)throw missing();
       const prefix=parts.join("/")+"/";
       return [...files.entries()].filter(([p])=>p.startsWith(prefix)).map(([p,b])=>({name:p.slice(prefix.length),bytes:new Uint8Array(b)}));
+    },
+    directory:async parts=>{
+      assert.deepEqual(parts,["backups"],"production catalogue scans only the synthetic Workspace backup folder");
+      return {async *entries(){yield[selectedName,{kind:"file",getFile:async()=>({arrayBuffer:async()=>encode("selected").buffer})}];}};
     },
     sha256:sha,
     decodeUtf8:decode,
@@ -73,14 +86,25 @@ function fixture(options={}){
       return{name:"safety.zip",path:"backups/safety.zip",manifest:safety.manifest};
     },
     writeBytes:async parts=>{changedPaths.push(parts.join("/"));throw Error("unexpected write during preflight");},
-    ui:{restoreBackupSelect:{value:"selected.zip"}},
+    ui:{restoreBackupSelect:{value:"",options:[],append(option){this.options.push(option);},
+      replaceChildren(...items){this.options=[...items];this.value=items[0]?.value||"";}},
+      restoreBackupDetails:{textContent:""},restoreBackup:{disabled:false}},
+    Option:function Option(text,value){this.text=text;this.value=value;this.disabled=false;},
     confirm:()=>true,
     model,
     renderRecovery:()=>events.push("render"),
     Date
   });
-  vm.runInContext(preflight+"\n"+identity+"\n"+restore+"\nglobalThis.runPreflight=preflightRestoreState;globalThis.runRestore=restoreSelectedBackup;",context);
-  return{files,events,changedPaths,model,safety,preflight:()=>context.runPreflight(safety),restore:()=>context.runRestore()};
+  vm.runInContext(catalogue+"\n"+preflight+"\n"+identity+"\n"+restore+
+    "\nglobalThis.scanBackups=scanRecoveryBackups;globalThis.refreshSelection=refreshRecoveryBackupSelection;"+
+    "globalThis.runPreflight=preflightRestoreState;globalThis.runRestore=restoreSelectedBackup;",context);
+  const restoreSelection=async()=>{
+    await context.scanBackups();
+    context.ui.restoreBackupSelect.value=selectedName;
+    await context.refreshSelection();
+    return context.runRestore();
+  };
+  return{files,events,changedPaths,model,safety,preflight:()=>context.runPreflight(safety),restore:restoreSelection};
 }
 
 test("matching durable objects and history pass the real restore preflight",async()=>{

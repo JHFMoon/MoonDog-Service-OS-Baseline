@@ -49,7 +49,7 @@ function harness({onlyUnreadable = false, csvPreview = false, unexpectedPreviewE
   const folderWatch = {timer: null, busy: false, pending, lastChecked: "", state: "ON", message: ""};
   const imports = [], writes = [], errors = [];
   let inventoryReads = 0;
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model, folderWatch, Map, Set, Object, Array, Promise, Boolean, JSON, Date,
     Uint8Array, Error, console,
     writeAuthority: {canWrite: true},

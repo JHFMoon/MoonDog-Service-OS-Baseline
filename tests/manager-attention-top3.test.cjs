@@ -356,3 +356,79 @@ test('tomorrow readiness identifies unconfirmed follow-up ownership and updates 
   record.management.communication='Updated';
   assert.equal(getTomorrow(),undefined,'a future viable plan does not create a phantom carryover reminder');
 });
+
+test('local advisor handoff omits unvalidated owner text and copies only generic action and explicit fields',()=>{
+  const ops=read('assets/daily-ops.js');
+  const start=ops.indexOf('  function localAdvisorHandoffText(');
+  const end=ops.indexOf('  async function publishMobilePage(',start);
+  assert.ok(start>=0&&end>start,'production local handoff formatter exists');
+  const context=vm.createContext({MoonDogFreshness:{validDateKey:value=>/^2026-10-\d{2}$/.test(value)}});
+  vm.runInContext(ops.slice(start,end)+';this.format=localAdvisorHandoffText;',context);
+  const explicit={type:'ro',title:'Update this customer',record:{
+    id:'SYN-RO-42',ro:'SYN-RO-42',customer:'Synthetic Customer Name',vin:'SYNTHETIC-VIN',
+    management:{owner:'Synthetic Advisor',ownerAssignmentSource:'manager-confirmed',
+      reviewDate:'2026-10-14',reviewTime:'14:30',communication:'Needs update',
+      nextAction:'Do not copy this arbitrary text'}}};
+  const unknown={type:'ro',title:'Untrusted title with customer identifier SYN-RO-42',record:{
+    id:'SYN-RO-43',ro:'SYN-RO-43',customer:'Another Synthetic Customer',
+    management:{owner:'Source Writer',ownerAssignmentSource:'source-writer',
+      reviewDate:'',reviewTime:'',communication:'',nextAction:'Private free text'}}};
+  const text=context.format([explicit,unknown]);
+  assert.match(text,/Next action: Update this customer/);
+  assert.match(text,/Owner: Owner not shown/);
+  assert.match(text,/Follow-up: 2026-10-14 14:30/);
+  assert.match(text,/Customer update: Needs update/);
+  assert.equal(text.includes('Synthetic Advisor'),false,'manager-confirmed free-form owner is not a canonical roster label');
+  assert.match(text,/Follow-up: Not recorded/);
+  for(const secret of ['SYN-RO-42','SYN-RO-43','Synthetic Customer Name','Another Synthetic Customer','SYNTHETIC-VIN','Private free text','Do not copy this arbitrary text'])
+    assert.equal(text.includes(secret),false,`clipboard payload excludes ${secret}`);
+  assert.equal(context.format([{type:'report'}]),'','no Open RO tasks produce no handoff payload');
+  const ui=ops.slice(ops.indexOf('  function renderHome('),ops.indexOf('  // #58-03:'));
+  assert.match(ui,/Copy advisor handoff/);
+  assert.ok(ui.includes('navigator.clipboard.writeText(handoffText)'));
+  assert.match(ui,/No message was sent/);
+});
+
+test('rendered Home handoff button copies only safe text and reports clipboard rejection',async()=>{
+  const ops=read('assets/daily-ops.js');
+  const slice=(begin,end)=>{const a=ops.indexOf(begin),b=ops.indexOf(end,a);assert.ok(a>=0&&b>a);return ops.slice(a,b);};
+  class Element{
+    constructor(tag='div'){this.tagName=tag;this.children=[];this.handlers={};this.textContent='';this.hidden=false;this.style={};}
+    append(...items){this.children.push(...items);}
+    replaceChildren(...items){this.children=[...items];}
+    setAttribute(){}
+    addEventListener(type,fn){this.handlers[type]=fn;}
+    querySelector(){return null;}
+    querySelectorAll(){return [];}
+    findButton(label){if(this.tagName==='button'&&this.textContent===label)return this;for(const child of this.children){const found=child?.findButton?.(label);if(found)return found;}return null;}
+  }
+  const host=new Element(),dailyError=new Element(),dailyChanged=new Element();
+  dailyChanged.querySelector=()=>new Element('button');
+  const copied=[];let networkCalls=0,clipboardWrite=async value=>{copied.push(value);};
+  const task={id:'SYN-RO-88',fingerprint:'safe',type:'ro',title:'Update this customer',record:{ro:'SYN-RO-88',customer:'Synthetic Customer',vin:'SYN-VIN-88',management:{owner:'Synthetic Owner Private Text',ownerAssignmentSource:'manager-confirmed',reviewDate:'',reviewTime:'',nextAction:'Private note',communication:''}}};
+  const state={loadedRoot:{},editing:false,current:task,error:'',events:[]};
+  const model={root:{},workspaceConnectionCommittedRoot:null};
+  const context=vm.createContext({
+    model,state,document:{createElement:tag=>new Element(tag)},navigator:{clipboard:{writeText:value=>clipboardWrite(value)}},fetch:()=>{networkCalls++;throw new Error('network is forbidden in this test');},
+    $:id=>({dailyTask:host,dailyError,dailyChanged}[id]||null),
+    button:(text,fn,cls)=>{const el=new Element('button');el.textContent=text;el.className=cls;el.addEventListener('click',fn);return el;},
+    active:()=> 'home',say:message=>{state.error=message;dailyError.textContent=message;},
+    attentionTopThree:()=>[task],refreshAttentionCount:()=>{},skippedAdvisorsToday:()=>new Set(),
+    renderRefreshStrip:()=>{},renderManagerPulse:()=>null,roForm:()=>{},renderOtherPriorities:()=>{},renderManagerEvidence:()=>{},
+    advisorCodeFor:()=>'',esc:value=>String(value),action:fn=>fn(),
+    globalThis:{MoonDogFreshness:{validDateKey:()=>false}}
+  });
+  vm.runInContext(slice('  function localAdvisorHandoffText(','  async function publishMobilePage(')+
+    slice('  function renderHome(prioritizedTop=null){','  // #58-03:')+';this.render=renderHome;',context);
+  context.render([task]);
+  const copy=host.findButton('Copy advisor handoff');assert.ok(copy,'actual rendered Home button exists');
+  await copy.handlers.click();
+  assert.equal(copied.length,1);
+  for(const secret of ['SYN-RO-88','Synthetic Customer','SYN-VIN-88','Synthetic Owner Private Text','Private note'])assert.equal(copied[0].includes(secret),false);
+  assert.match(copied[0],/Owner: Owner not shown/);
+  assert.equal(networkCalls,0,'click uses local clipboard only');
+  assert.equal(dailyError.textContent,'Advisor handoff copied locally. No message was sent.');
+  clipboardWrite=async()=>{throw new Error('synthetic clipboard denial');};
+  await copy.handlers.click();
+  assert.equal(dailyError.textContent,'Could not copy the advisor handoff in this browser. Nothing was sent.');
+});

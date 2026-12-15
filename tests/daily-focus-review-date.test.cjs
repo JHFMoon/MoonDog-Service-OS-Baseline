@@ -15,7 +15,8 @@ function productionFunction(name, terminator) {
   assert.ok(begin>=0&&end>begin,"Actual production function boundaries exist: "+name);
   return app.slice(begin,end);
 }
-const source = productionFunction("dailyFocusPriority","  const MANAGER_WORK_DAYS")+
+const source = productionFunction("followUpTimeDetails","  function sortOpenRoRows")+
+               productionFunction("dailyFocusPriority","  const MANAGER_WORK_DAYS")+
                productionFunction("focusReason","  function renderDailyFocus");
 const context = {
   freshness: globalThis.MoonDogFreshness,

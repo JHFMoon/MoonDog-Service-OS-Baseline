@@ -25,7 +25,8 @@ function fixture(mode = "verified") {
   const snapshot = {
     releaseWeek: "2026-10-19", periodStart: "2026-10-01", periodEnd: "2026-10-18",
     store: { roCount: 10 }, advisors: { "9001": { roCount: 10 } },
-    validation: { parser: "synthetic-only" }, importedAt: "synthetic-current-import"
+    validation: { parser: "synthetic-only" }, importedAt: "synthetic-current-import",
+    sourceStoreConfidence: "configured-destination-only"
   };
   const priorSnapshot = { ...structuredClone(snapshot), importedAt: "synthetic-prior-import" };
   const old = { menu: { snapshots: { "2026-10-19": priorSnapshot } }, updatedAt: "prior-time" };

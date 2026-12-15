@@ -23,7 +23,7 @@ function fixture() {
   const callbacks = {};
   const calls = [];
   const button = key => ({ addEventListener: (_event, callback) => { callbacks[key] = callback; } });
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model: { root: {} },
     ui: { importPerformance: button('sapr'), importAppointments: button('arrivals') },
     writeAuthority: { canWrite: true },

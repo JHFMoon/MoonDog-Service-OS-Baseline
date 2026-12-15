@@ -22,24 +22,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0  # Complete ancestry is required by the trusted scope classifier
 
-      # A source-only runtime PR starts alongside the trusted package maker.
-      # A new packaged head cancels this obsolete run via PR concurrency.
-      # A missing/failed package still fails the strict preflight below.
-      - name: Probe package parity before trusted Beta reservation
-        id: beta-package-probe
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/preflight_beta_runtime.py
-      - name: Await superseding trusted package head (bounded)
-        if: github.event_name == 'pull_request' && steps.beta-package-probe.outcome == 'failure'
-        run: sleep 120
-      - name: Fail fast until trusted Beta package matches runtime
-        if: github.event_name == 'pull_request'
-        env:
-          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/preflight_beta_runtime.py
+      # The package under test is built below from this exact checked-out PR
+      # tree. Do not gate clean-install proof on the retired separate Beta
+      # package builder or a second same-PR workflow run.
 
       - name: Classify exact pull request change scope
         id: scope
@@ -67,14 +52,6 @@ jobs:
             printf '%s\n' '{"schemaVersion":1,"scope":"full","reason":"No trusted base classifier; full verification required."}' > verification-plan.json
           fi
 
-      - name: Run full functional and policy regressions for changed executable inputs
-        if: steps.scope.outputs.scope == 'full'
-        env:
-          LEARNED_PARSER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          python3 -m unittest discover -s tests -p 'test_*.py'
-          node --test --test-concurrency=2 tests/*.test.cjs
-
       - name: Cache pinned distribution dependency outputs
         id: vendor-cache
         if: steps.scope.outputs.scope != 'documentation'
@@ -94,6 +71,14 @@ jobs:
       - name: Rehash cached or rebuilt distribution libraries
         if: steps.scope.outputs.scope != 'documentation'
         run: python3 scripts/verify_distribution_vendor.py .distribution-vendor
+
+      - name: Run full functional and policy regressions for changed executable inputs
+        if: steps.scope.outputs.scope == 'full'
+        env:
+          LEARNED_PARSER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          node --test --test-concurrency=2 tests/*.test.cjs
 
       - name: Build twice and prove deterministic output
         if: steps.scope.outputs.scope != 'documentation'
@@ -123,14 +108,33 @@ jobs:
         run: |
           node scripts/smoke_overdrive.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html" ".clean-install-smoke/overdrive-proof"
 
-      - name: Install the verified Beta package and launch its runtime
+      - name: Build a temporary synthetic update candidate from this checkout
         if: steps.scope.outputs.scope != 'documentation'
         run: |
-          node scripts/smoke_beta_package.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html"
+          set -euo pipefail
+          candidate_dir=.clean-install-smoke/synthetic-update
+          python3 scripts/build_source_update.py --beta-version 0.10.17-beta.999999 --output-dir "$candidate_dir"
+          python3 - "$candidate_dir" <<'PY'
+          import hashlib, json, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); package=root/'moondog-0.10.17-beta.999999.json'
+          digest=hashlib.sha256(package.read_bytes()).hexdigest()
+          manifest={"format":"moondog-update-channels","stable":{"version":"0.10.17"},
+            "beta":{"version":"0.10.17-beta.999999","migrationRequired":False,
+              "minimumCompatibleVersion":"0.10.17","packageUrl":"https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/packages/synthetic/moondog-0.10.17-beta.999999.json",
+              "sha256":digest}}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+          PY
 
-      - name: Verify package/runtime integrity when reusing the UX proof
+      - name: Verify the installed runtime from the exact candidate build
+        if: steps.scope.outputs.scope != 'documentation'
+        run: |
+          node scripts/smoke_beta_package.mjs ".clean-install-smoke/Service Operations Dashboard/00 - OPEN DASHBOARD.html" ".clean-install-smoke/synthetic-update/manifest.json" ".clean-install-smoke/synthetic-update/moondog-0.10.17-beta.999999.json"
+
+      - name: Verify current package contracts when reusing the UX proof
         if: steps.scope.outputs.scope != 'full'
-        run: python3 -m unittest discover -s tests -p 'test_beta_package_runtime.py'
+        run: |
+          node --test tests/package-plan.test.cjs tests/large-verified-package.test.cjs
+          node --test --test-name-pattern='Current manifest|Matching SHA-256|Beta package metadata|Hash mismatch|Invalid source|Oversized|changed Beta offer|invalid exact Beta|matching displayed Beta|published historical authority|unknown or digest-tampered' tests/package-verification.test.cjs
 
       - name: Verify synthetic navigation benchmark structure
         if: steps.scope.outputs.scope == 'full'
@@ -150,8 +154,14 @@ jobs:
           assert set(nav)=={"count","p50","p95","max"}
           assert nav["count"]==36 and 0<=nav["p50"]<=nav["p95"]<=nav["max"]
           if report["responsiveness"] is not None:
-              assert set(report["responsiveness"])=={"longTasks","maxLongTaskMs"}
-              assert all(isinstance(v,(int,float)) and v>=0 for v in report["responsiveness"].values())
+              response=report["responsiveness"]
+              assert set(response)=={"status","longTasks","maxLongTaskMs"}
+              assert response["status"] in {"observing","unsupported","unavailable"}
+              if response["status"]=="observing":
+                  assert all(isinstance(response[key],(int,float)) and response[key]>=0
+                             for key in ("longTasks","maxLongTaskMs"))
+              else:
+                  assert response["longTasks"] is None and response["maxLongTaskMs"] is None
           home=report["managerHomeDom"]
           assert set(home)=={"dataset","scope","rowCount","sampleCount","viewport","p50Ms","p95Ms","maxMs"}
           assert home["dataset"]=="synthetic-in-memory-manager-home"

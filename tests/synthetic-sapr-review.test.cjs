@@ -18,7 +18,7 @@ function dialogFor(message, type = 'confirm') {
 }
 
 function expectedMessage(storeName, storeCode) {
-  return `Review SAPR import: synthetic-sapr.xlsx\n\nConfirm the original workbook is for ${storeName} (${storeCode}), and verify its complete date range and advisor detail before saving. This unsigned report cannot prove source dealership automatically. Continue?`;
+  return `Review SAPR import: synthetic-sapr.xlsx\n\nConfirm the original workbook is for ${storeName} (${storeCode}), and verify its complete date range (2026-11-01 through 2026-11-19) and advisor detail before saving.\n\nFirst-seen advisors: Synthetic Advisor (101). This unsigned report cannot prove source dealership automatically. Continue?`;
 }
 
 test('accepts only the exact synthetic SAPR review for either isolated store', async () => {

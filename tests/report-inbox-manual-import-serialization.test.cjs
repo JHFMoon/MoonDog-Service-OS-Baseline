@@ -32,7 +32,7 @@ for (const busyImport of ["dailyImportBusy", "appointmentImportBusy"]) {
     const calls = { reads: 0, imports: 0, writes: 0 };
     let dailyImportBusy = busyImport === "dailyImportBusy";
     let appointmentImportBusy = busyImport === "appointmentImportBusy";
-    const context = vm.createContext({
+    const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
       model,
       folderWatch,
       writeAuthority: { canWrite: true },

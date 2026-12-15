@@ -14,9 +14,17 @@ const end=app.indexOf("  async function replaceHistoryFromBackup(",start);
 const identityStart=app.indexOf("  function hasExistingOperationalStateForRestore(",end);
 const restoreStart=app.indexOf("  async function restoreSelectedBackup()",end);
 const restoreEnd=app.indexOf("  function latestImportSummary()",restoreStart);
+const catalogueStart=app.indexOf("  async function scanRecoveryBackups()");
+const catalogueEnd=app.indexOf("  function showRecoveryBackupMessage(",catalogueStart);
+const catalogueMessageEnd=app.indexOf("\n  document.addEventListener(\"moondog-workspace-changing\"",catalogueEnd);
+const selectionStart=app.indexOf("  async function refreshRecoveryBackupSelection()",catalogueMessageEnd);
+const selectionEnd=app.indexOf("  // A validated backup can become stale",selectionStart);
 assert.ok(start>=0&&end>start&&identityStart>=end&&restoreStart>identityStart&&restoreEnd>restoreStart,
   "production restore/preflight functions must be available");
-const production=app.slice(start,end)+"\n"+app.slice(identityStart,restoreStart)+"\n"+app.slice(restoreStart,restoreEnd);
+assert.ok(catalogueStart>=0&&catalogueEnd>catalogueStart&&catalogueMessageEnd>catalogueEnd&&selectionStart>catalogueMessageEnd&&selectionEnd>selectionStart,
+  "production backup catalogue and selection path must be available");
+const production=app.slice(catalogueStart,catalogueEnd)+"\n"+app.slice(catalogueEnd,catalogueMessageEnd)+"\n"+app.slice(selectionStart,selectionEnd)+"\n"+
+  app.slice(start,end)+"\n"+app.slice(identityStart,restoreStart)+"\n"+app.slice(restoreStart,restoreEnd);
 const mergeStart=app.indexOf("  function defaultManagementFor(");
 const mergeEnd=app.indexOf("  async function importCdkRepairOrdersDocx(",mergeStart);
 assert.ok(mergeStart>=0&&mergeEnd>mergeStart,"production complete-source Open RO merge must exist");
@@ -32,6 +40,7 @@ const digest=b=>crypto.createHash("sha256").update(b).digest("hex");
 const json=v=>encode(JSON.stringify(v)+"\n");
 const keys=["data/current-state.json","data/settings.json"];
 const history="data/history/2026-01.json";
+const sourceName="MoonDog Full Backup synthetic.zip";
 const missing=()=>Object.assign(Error("synthetic missing"),{name:"NotFoundError"});
 
 function fixture(options={}){
@@ -48,19 +57,26 @@ function fixture(options={}){
     [history,json({records:[{id:"restored-history"}]})]
   ]);
   const selected={
-    manifest:{createdAt:"2026-01-01T00:00:00Z",appVersion:"synthetic",
+    manifest:{createdAt:"2026-01-01T00:00:00Z",appVersion:"synthetic",label:"Synthetic backup",recordCounts:{openRos:1},
       entries:[...incoming].map(([p,b])=>({path:p,size:b.length,sha256:digest(b)}))},
     values:{"data/settings.json":{schemaVersion:4,store:{name:"Synthetic Store",code:"9001"}}},
     zip:{file:p=>({async:async()=>new Uint8Array(incoming.get(p.slice("payload/".length)))})}
   };
-  const actions=[],diagnostics=[],model={settings:{store:{name:"Synthetic Store",code:"9001"}},recovery:{status:"Ready",lastRestore:{sourceFile:"previous.zip"}}};
+  const actions=[],diagnostics=[],model={root:{name:"Synthetic Workspace"},settings:{store:{name:"Synthetic Store",code:"9001"}},recovery:{status:"Ready",lastRestore:{sourceFile:"previous.zip"}}};
   let disabled=0,historyStarted=0,safetyExists=false,tamperSafety=false;
   const context=vm.createContext({
     BACKUP_FILES:Object.fromEntries(keys.map(p=>[p,()=>null])),Date,crypto:{randomUUID:()=> "123e4567-e89b-42d3-a456-426614174000"},RECOVERY_PATH:["data","recovery.json"],
-    model,ui:{restoreBackupSelect:{value:"source.zip"}},
+    model,ui:{restoreBackupSelect:{value:"",options:[],append(option){this.options.push(option);},
+      replaceChildren(...items){this.options=[...items];this.value=items[0]?.value||"";}},
+      restoreBackupDetails:{textContent:""},restoreBackup:{disabled:false}},
+    Option:function Option(text,value){this.text=text;this.value=value;this.disabled=false;},
+    directory:async parts=>{
+      assert.deepEqual(parts,["backups"],"production catalogue scans the synthetic Workspace backup folder");
+      return {async *entries(){yield[sourceName,{kind:"file",getFile:async()=>({arrayBuffer:async()=>encode("source").buffer})}];}};
+    },
     readFileBytes:async parts=>{
       const p=parts.join("/");
-      if(p==="backups/source.zip")return encode("source");
+      if(p===`backups/${sourceName}`)return encode("source");
       if(p==="backups/safety.zip"){
         if(options.denySafetyRead)throw Object.assign(Error("synthetic safety archive read denied"),{name:"NotAllowedError"});
         return encode(tamperSafety?"synthetic-tampered-safety":"safety");
@@ -137,13 +153,20 @@ function fixture(options={}){
       actions.push(["add-history"]);
     },
     renderAll:()=>{},renderSettings:()=>{},
-    scanRecoveryBackups:async()=>{},status:()=>{},
+    status:()=>{},
     confirm:()=>true
   });
-  vm.runInContext(production+"\nglobalThis.runRestore=restoreSelectedBackup;\nglobalThis.check=preflightRestoreState;",context);
+  vm.runInContext(production+"\nglobalThis.scanBackups=scanRecoveryBackups;globalThis.refreshSelection=refreshRecoveryBackupSelection;"+
+    "globalThis.runRestore=restoreSelectedBackup;globalThis.check=preflightRestoreState;",context);
+  const restore=async()=>{
+    await context.scanBackups();
+    context.ui.restoreBackupSelect.value=sourceName;
+    await context.refreshSelection();
+    return context.runRestore();
+  };
   return{
     files,model,actions,diagnostics,
-    restore:()=>context.runRestore(),check:()=>context.check(safety),
+    restore,check:()=>context.check(safety),
     get disabled(){return disabled;},get historyStarted(){return historyStarted;},get safetyExists(){return safetyExists;},
     incoming
   };

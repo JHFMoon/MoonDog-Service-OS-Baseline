@@ -16,9 +16,9 @@ assert.match(updates, /Last update check:/);
 // destructive choice is gated to the connected Beta with its own confirmations.
 assert.match(updates, /Update Current Installation/);
 assert.match(updates, /Update to Fresh Installation/);
-assert.match(updates, /Selected installation folder \(parent of System Files\)/);
+assert.match(updates, /Choose the folder containing System Files, not System Files itself/);
 assert.match(app, /model\.applicationRoot = handle;/);
-assert.match(updates, /freshButton\.disabled = !freshAvailable\(\)/);
+assert.match(updates, /freshButton\.disabled = freshPermissionPending \|\| !freshAvailable\(\) \|\| \(currentOffer\(\) && !updateRootReady\(\)\)/);
 assert.match(updates, /freshButton\.addEventListener\("click"/);
 assert.match(updates, /resetSelectedFreshInstallation/);
 assert.match(app, /Are you really sure\?/);

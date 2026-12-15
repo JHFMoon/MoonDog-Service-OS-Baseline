@@ -36,7 +36,8 @@ test("novice folder help uses native disclosure, exact known layout, and safe gu
   assert.match(html, /System Files/);
   assert.match(html, /Do not select or replace/);
   assert.match(html, /Workspace/);
-  assert.match(html, /href="https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS\/"/);
+  assert.doesNotMatch(html, /href="https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS\/"/,
+    "first-run guidance must not send users to the retired original-repository Pages site");
   assert.match(html, /internet required/);
   assert.match(styles, /\.connection-help summary\{[^}]*min-height:46px/);
   assert.doesNotMatch(html, /<script[^>]*>[\s\S]*?\.createWritable\(/);

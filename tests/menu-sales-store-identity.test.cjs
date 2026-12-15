@@ -173,7 +173,8 @@ test("Menu Sales keeps source scope and report period aligned across history, ba
   assert.deepEqual(history.map(entry=>entry.type),["menu-sales-import"]);
   const expectedSourceSha256=await syntheticSha256(selectedBytes);
   assert.deepEqual(JSON.parse(JSON.stringify(history[0].details)),{fileName:"synthetic-menu.xlsx",periodStart:"2026-10-01",
-    periodEnd:"2026-10-18",sourceModifiedAt:"",sourceSha256:expectedSourceSha256,advisors:1},
+    periodEnd:"2026-10-18",sourceModifiedAt:"",sourceSha256:expectedSourceSha256,advisors:1,
+    sourceStoreConfidence:"configured-destination-only",storeIdentityMethod:"configured-store-name"},
   "import history attributes the saved source to the same validated report interval");
   const archive=backupFunctions(app,model,"2026-10-20");
   const {bytes}=await archive.createBackupBytes("Synthetic Menu Sales");
@@ -195,6 +196,7 @@ test("Menu Sales keeps source scope and report period aligned across history, ba
     replaceChildren(...items){this.children=[...items];}}]));
   const homeContext=vm.createContext({
     ui:homeUi,model:restored,freshness,localDateKey:()=>"2026-10-20",
+    validCoverageDate:value=>freshness.validDateKey(value)?value:"",
     businessTimeZone:()=>"America/Los_Angeles",expectedMenuWeek:()=>"2026-10-19",
     sourceExpectation:()=>"recommended",text:value=>String(value??""),
     document:{createElement:()=>({textContent:"",children:[],append(...items){this.children.push(...items);},
@@ -207,13 +209,15 @@ test("Menu Sales keeps source scope and report period aligned across history, ba
     standard:()=>NaN,performanceFormat:value=>String(value),shortDate:value=>String(value||"—")
   });
   const freshnessHelpers=section("  function sourceFreshness(","  function metricDependencyEvidence(");
+  const csiPeriod=section("  function csiReportedPeriod(","  function verifiedVirSourceObservationDate(");
+  const csiHelpers=section("  function currentCsiScoringWindow(","  function latestCsiRefreshDate(");
   const metricHelpers=section("  function metricEvidence({","  function metricEvidenceText(");
   const snapshotHelpers=section("  function latestOperationalSnapshot(","  function csiReportedPeriod(");
   const menuHelpers=section("  function verifiedMenuTrendReleases(","  function trendCoverageAudit(")+
     section("  function menuMeetingEvidence(metric)","  function csiMetricEvidence(");
   const homeRenderer=section("  function renderOverviewIntelligence() {",
     "  const renderOverviewIntelligenceBase=renderOverviewIntelligence;");
-  vm.runInContext(freshnessHelpers+metricHelpers+snapshotHelpers+menuHelpers+homeRenderer+
+  vm.runInContext(freshnessHelpers+metricHelpers+snapshotHelpers+csiPeriod+csiHelpers+menuHelpers+homeRenderer+
     "\nthis.renderActualHome=renderOverviewIntelligence;",homeContext);
   homeContext.renderActualHome();
   const nodeText=node=>[node.textContent,...(node.children||[]).map(nodeText)].filter(Boolean).join(" ");

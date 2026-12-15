@@ -2,9 +2,8 @@
  * A zero-file-picker package transport for MoonDog's SYNTHETIC web preview.
  *
  * The official immutable Stable release SHA in the site's reviewed latest.json
- * remains authoritative. A future publisher may expose the matching ZIP at a
- * same-origin versioned URL; until then this code must fail closed, not fetch
- * GitHub release assets via an unreliable cross-origin browser redirect.
+ * remains authoritative. Baseline Pages exposes that ZIP at a same-origin
+ * versioned URL.
  *
  * This is a public SOFTWARE transport. Never transport or cache Workspace data.
  */
@@ -15,8 +14,12 @@ const fail = message => { throw new Error(message); };
 
 export function verifiedSitePackageUrl({siteUrl, version, sha256} = {}) {
   const site = new URL(siteUrl);
-  if (site.protocol !== 'https:' || site.hostname !== 'jhfmoon.github.io' ||
-      site.pathname !== '/MoonDog-Service-OS/web-preview/' || site.search || site.hash ||
+  const officialPages=site.protocol==='https:'&&site.hostname==='jhfmoon.github.io'&&
+    site.pathname==='/MoonDog-Service-OS-Baseline/web-preview/';
+  // Loopback is allowed only for isolated synthetic browser acceptance.
+  const localTest=site.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(site.hostname)&&
+    Boolean(site.port)&&site.pathname==='/web-preview/';
+  if ((!officialPages&&!localTest) || site.username || site.password || site.search || site.hash ||
       !VERSION.test(version || '') ||
       !SHA.test(sha256 || '')) fail('A trusted website and Stable package fingerprint are required.');
   const packageUrl = new URL('./packages/moondog-' + version + '.zip', site);

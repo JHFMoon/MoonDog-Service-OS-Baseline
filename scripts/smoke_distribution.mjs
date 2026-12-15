@@ -300,7 +300,7 @@ try {
       throw new Error("Packaged production XLSX parser hook was not initialized.");
     }
     const packagedBytes = new TextEncoder().encode(xlsxSource);
-    const packagedFile = { arrayBuffer: async () => packagedBytes.slice().buffer };
+    const packagedFile = { size: packagedBytes.byteLength, arrayBuffer: async () => packagedBytes.slice().buffer };
     const vendorDirectory = { kind: "directory", name: "vendor", getFileHandle: async name => { if (name !== "xlsx.full.min.js") throw new Error("Unexpected synthetic runtime path: " + name); return { kind: "file", name, getFile: async () => packagedFile }; } };
     const systemFiles = { kind: "directory", name: "System Files", getDirectoryHandle: async name => { if (name !== "vendor") throw new Error("Unexpected packaged directory: " + name); return vendorDirectory; } };
     const syntheticWorkingFolder = { kind: "directory", name: "Synthetic Worker Workspace", getDirectoryHandle: async name => { if (name !== "System Files") throw new Error("Unexpected working-folder directory: " + name); return systemFiles; } };

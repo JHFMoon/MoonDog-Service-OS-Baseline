@@ -9,7 +9,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "assets", "app.js"), "utf
 const start = app.indexOf("  function sortOpenRoRows(rows,today,mode=\"priority\"){");
 const end = app.indexOf("  function renderTable()",start);
 assert.ok(start >= 0 && end > start, "Use the shipped Open RO priority sorter");
-const source = app.slice(start,end);
+const source = app.slice(app.indexOf("  function followUpTimeDetails("),end);
 // Execute the shipped administrative-closeout logic in both comparator variants,
 // including validated task/close dates, historical revisions and closed-RO gating.
 const exactFunction=(name)=>{

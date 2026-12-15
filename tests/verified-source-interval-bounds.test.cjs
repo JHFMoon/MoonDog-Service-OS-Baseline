@@ -32,9 +32,16 @@ function source(key, snapshot) {
   return result;
 }
 
+function intervalFor(key, dates) {
+  return key === "sapr" ? {
+    ...dates, saprDaysCompleted: 1, saprTotalDays: 22,
+    validation: {saprDaysVerified: true}
+  } : dates;
+}
+
 test("both production sources accept a valid complete interval covering the prior operating day", () => {
   for (const key of SOURCES) {
-    const record = {periodStart: "2026-10-01", periodEnd: "2026-10-31", importedAt: "2026-11-02T16:30:00.000Z"};
+    const record = intervalFor(key, {periodStart: "2026-10-01", periodEnd: "2026-10-31", importedAt: "2026-11-02T16:30:00.000Z"});
     const evidence = source(key, record);
     assert.equal(evidence.status, "current", key);
     assert.equal(evidence.safeForCurrent, true, key);
@@ -45,7 +52,7 @@ test("both production sources accept a valid complete interval covering the prio
 
 test("both production sources preserve a valid stale interval as dated but not current", () => {
   for (const key of SOURCES) {
-    const evidence = source(key, {periodStart: "2026-10-01", periodEnd: "2026-10-20"});
+    const evidence = source(key, intervalFor(key, {periodStart: "2026-10-01", periodEnd: "2026-10-20"}));
     assert.equal(evidence.status, "stale", key);
     assert.equal(evidence.safeForCurrent, false, key);
     assert.equal(evidence.reportPeriodVerified, true, key);

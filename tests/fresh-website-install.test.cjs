@@ -522,19 +522,16 @@ test("production-built full software ZIP installs into two isolated synthetic st
  const {spawnSync}=require("node:child_process"),os=require("node:os");
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"moondog-full-site-install-"));
  try{
-  const vendor=path.join(tmp,"vendor");fs.mkdirSync(vendor);
-  for(const [name,min,signature] of [
-   ["jszip.min.js",50000,"JSZip"],["pdf.min.js",100000,"pdfjsLib"],
-   ["pdf.worker.min.js",100000,"pdfjsWorker"],["xlsx.full.min.js",250000,"XLSX"]
-  ]){
-   const stub=Buffer.alloc(min+100,120);
-   stub.write(signature,0,"utf8");
-   fs.writeFileSync(path.join(vendor,name),stub);
-  }
+  const repo=path.join(__dirname,"..");
+  const vendor=path.join(repo,".distribution-vendor");
+  const verified=spawnSync("python3",["scripts/verify_distribution_vendor.py",vendor],
+   {cwd:repo,encoding:"utf8",timeout:120000,maxBuffer:8*1024*1024});
+  if(verified.error?.code==="ENOENT"){t.skip("Python 3 dependency verifier is not installed");return;}
+  assert.equal(verified.status,0,(verified.stderr||"")+"\n"+(verified.stdout||""));
   const archive=path.join(tmp,"Service-Operations-Dashboard.zip");
   const build=spawnSync("python3",[
    "scripts/build_distribution.py","--vendor-dir",vendor,"--output",archive
-  ],{cwd:path.join(__dirname,".."),encoding:"utf8",timeout:120000,maxBuffer:8*1024*1024});
+  ],{cwd:repo,encoding:"utf8",timeout:120000,maxBuffer:8*1024*1024});
   if(build.error?.code==="ENOENT"){t.skip("Python 3 builder is not installed");return;}
   assert.equal(build.status,0,(build.stderr||"")+"\n"+(build.stdout||""));
   const fullZip=fs.readFileSync(archive);

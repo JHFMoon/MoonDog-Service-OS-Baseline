@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'assets', 'app.js'), 'utf8');
 const start = app.indexOf('  // Automatic diagnostics logging is intentionally disabled.');
-const end = app.indexOf('  async function writeJson(path, value,restoreId) {', start);
+const end = app.indexOf('  async function writeJson(path, value,restoreId,writeOptions={}) {', start);
 
 test('optional event diagnostics never create a Workspace journal or background write', async () => {
   assert.ok(start >= 0 && end > start, 'disabled diagnostics boundary is present');
@@ -29,8 +29,8 @@ test('optional event diagnostics never create a Workspace journal or background 
 test('automatic diagnostic report is not written during operational saves or new-store setup', () => {
   assert.doesNotMatch(app, /(?:writeBytes|writeText)\(\[?\s*["']MOONDOG_DIAGNOSTICS\.md["']/);
   assert.doesNotMatch(app, /maintainDiagnostics|flushDiagnostics|diagnosticTimer|pendingDiagnostics/);
-  assert.match(app, /async function writeJson\(path, value,restoreId\)/);
-  assert.match(app, /await writeBytes\(path,bytes,restoreId\)/);
+  assert.match(app, /async function writeJson\(path, value,restoreId,writeOptions=\{\}\)/);
+  assert.match(app, /await writeBytes\(path,bytes,restoreId,writeOptions\)/);
   assert.match(app, /zip\.file\("MOONDOG_DIAGNOSTICS\.md",diagnostics\)/, 'explicit support package remains available');
 });
 

@@ -10,6 +10,10 @@ const start=app.indexOf("async function prepareForNewStore(){");
 const end=app.indexOf("  let newStoreBusy=",start);
 assert.ok(start>0&&end>start,"production new-store reset entrypoint must be present");
 const implementation=app.slice(start,end);
+const compareStart=app.indexOf("  function equalFileBytes(");
+const compareEnd=app.indexOf("  async function recoverPendingSupervisorWorkbook(",compareStart);
+assert.ok(compareStart>=0&&compareEnd>compareStart,"production byte equality guard must exist");
+const compareBytes=app.slice(compareStart,compareEnd);
 
 function harness(options={}){
   const calls=[];
@@ -36,10 +40,12 @@ function harness(options={}){
     handoffTargets:async()=>{calls.push("handoffTargets");return [];},
     createExternalHandoffBackup:async()=>{calls.push("createArchive");return new Uint8Array([1,2,3]);},
     validateExternalHandoffBackup:async()=>{calls.push("validateArchive");return true;},
+    bindRootHandoffReports:async()=>{calls.push("bindRootReports");return {};},
+    verifyRootHandoffReports:async()=>{calls.push("verifyRootReports");},
     confirm:()=>{calls.push("confirm");return false;},
     console
   });
-  vm.runInContext(implementation+";globalThis.prepareForNewStore=prepareForNewStore;",ctx);
+  vm.runInContext(compareBytes+"\n"+implementation+";globalThis.prepareForNewStore=prepareForNewStore;",ctx);
   return {ctx,calls};
 }
 
@@ -50,7 +56,8 @@ test("external backup picker is invoked before async preflight can lose click ac
   assert.deepEqual(h.calls,["requireWrite","picker"]);
   await run;
   assert.deepEqual(h.calls,["requireWrite","picker","runtimeIntegrity","handoffTargets",
-    "createArchive","resolve","write","close","readback","validateArchive","confirm"]);
+    "createArchive","resolve","write","close","readback","validateArchive","bindRootReports",
+    "verifyRootReports","confirm"]);
 });
 
 test("canceling backup dialog never starts preflight or destructive reset",async()=>{

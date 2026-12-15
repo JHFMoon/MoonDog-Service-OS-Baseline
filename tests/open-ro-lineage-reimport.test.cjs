@@ -110,14 +110,17 @@ test("verified manager edit survives durable reload and complete-source reimport
 
 
 test("verified backup restore keeps manager-owned RO lineage authoritative through the next source reimport",async()=>{
+  const inventoryStart=app.indexOf("  async function scanRecoveryBackups()");
+  const inventoryEnd=app.indexOf("  // A validated backup can become stale",inventoryStart);
   const restoreSupportStart=app.indexOf("  function sameRestoreValue(");
   const restoreSupportEnd=app.indexOf("  async function inspectInterruptedRestore(",restoreSupportStart);
   const historyReplaceStart=app.indexOf("  async function replaceHistoryFromBackup(");
   const historyReplaceEnd=app.indexOf("  async function restoreSelectedBackup()",historyReplaceStart);
   const restoreStart=app.indexOf("  async function restoreSelectedBackup()");
   const restoreEnd=app.indexOf("  function latestImportSummary()",restoreStart);
-  assert.ok(restoreSupportStart>=0&&restoreSupportEnd>restoreSupportStart&&historyReplaceStart>=0&&historyReplaceEnd>historyReplaceStart&&restoreEnd>restoreStart,
-    "production restore preflight, verification, history replacement, and restore entry point exist");
+  assert.ok(inventoryStart>=0&&inventoryEnd>inventoryStart&&restoreSupportStart>=0&&restoreSupportEnd>restoreSupportStart&&historyReplaceStart>=0&&historyReplaceEnd>historyReplaceStart&&restoreEnd>restoreStart,
+    "production backup inventory, selection verification, restore preflight, history replacement, and restore entry point exist");
+  const inventorySource=app.slice(inventoryStart,inventoryEnd);
   const restoreSupport=app.slice(restoreSupportStart,restoreSupportEnd);
   const historyReplaceSource=app.slice(historyReplaceStart,historyReplaceEnd);
   const restoreIdentityStart=app.indexOf("  function hasExistingOperationalStateForRestore(",historyReplaceStart);
@@ -255,8 +258,10 @@ test("verified backup restore keeps manager-owned RO lineage authoritative throu
   const files=new Map();
   for(const[path,value]of Object.entries(valuesFor(liveState)))files.set(path,encode(value));
   for(const item of liveHistory)files.set(item.path,new Uint8Array(item.bytes));
-  files.set("backups/synthetic-selected.zip",new TextEncoder().encode("selected"));
-  files.set("backups/synthetic-safety.zip",new TextEncoder().encode("safety"));
+  const selectedBackupName="MoonDog Full Backup - synthetic-selected.zip";
+  const safetyBackupName="MoonDog Restore Safety - synthetic-safety.zip";
+  files.set("backups/"+selectedBackupName,new TextEncoder().encode("selected"));
+  files.set("backups/"+safetyBackupName,new TextEncoder().encode("safety"));
   const safety=await makeBackup(Object.fromEntries([...files.entries()]
     .filter(([path])=>canonicalPaths.includes(path))
     .map(([path,bytes])=>[path,JSON.parse(new TextDecoder().decode(bytes))])),
@@ -270,13 +275,19 @@ test("verified backup restore keeps manager-owned RO lineage authoritative throu
     for(const key of files.keys())if(key.startsWith("data/history/"))
       yield [key.slice("data/history/".length),{kind:"file"}];
   }};
-  const directory=async path=>path.join("/")==="data/history"?historyDirectory:historyDirectory;
+  const backupDirectory={kind:"directory",async *entries(){
+    for(const name of [selectedBackupName,safetyBackupName])yield[name,{kind:"file",async getFile(){
+      const bytes=files.get("backups/"+name);return{arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+    }}];
+  }};
+  const directory=async path=>path.join("/")==="backups"?backupDirectory:historyDirectory;
   const readFileBytes=async path=>{
     const key=path.join("/");
     if(!files.has(key))throw Object.assign(new Error("Synthetic file missing"),{name:"NotFoundError"});
     return new Uint8Array(files.get(key));
   };
-  const writeBytes=async(path,bytes)=>{files.set(path.join("/"),new Uint8Array(bytes));events.push("write:"+path.join("/"));};
+  const createdHistoryHandles=new Map();
+  const writeBytes=async(path,bytes,_restoreId,options)=>{if(options?.beforeTargetWrite)await options.beforeTargetWrite();files.set(path.join("/"),new Uint8Array(bytes));events.push("write:"+path.join("/"));};
   const writeJson=async(path,value)=>writeBytes(path,encode(value));
   const readJson=async(path,fallback=null)=>{
     try{return JSON.parse(new TextDecoder().decode(await readFileBytes(path)));}
@@ -293,9 +304,11 @@ test("verified backup restore keeps manager-owned RO lineage authoritative throu
   };
   const context=vm.createContext({
     BACKUP_FILES:Object.fromEntries(canonicalPaths.map(path=>[path,()=>null])),
-    RECOVERY_PATH:["data","recovery.json"],model,ui:{restoreBackupSelect:{value:"synthetic-selected.zip"}},
+    RECOVERY_PATH:["data","recovery.json"],model,ui:{restoreBackupSelect:{value:"",options:[],replaceChildren(...options){this.options=options;this.value="";},append(option){this.options.push(option);}},restoreBackupDetails:{textContent:""},restoreBackup:{disabled:true}},
+    document:{addEventListener:()=>{}},
+    Option:function(label,value){this.label=label;this.value=value;this.disabled=false;},
     confirm:()=>true,renderRecovery:()=>{},renderAll:()=>{},renderSettings:()=>{},
-    scanRecoveryBackups:async()=>{},status:()=>{},recordDiagnostic:()=>{},
+    status:()=>{},recordDiagnostic:()=>{},
     addHistory:async(type,message,details)=>events.push("history:"+type+":"+details.openRos),
     now:()=>"2026-10-26T10:05:00.000Z",
     crypto:nodeCrypto.webcrypto,
@@ -303,18 +316,28 @@ test("verified backup restore keeps manager-owned RO lineage authoritative throu
     readFileBytes,writeBytes,writeJson,readJson,directory,directoryFiles,
     decodeUtf8:bytes=>new TextDecoder().decode(bytes),
     sha256:hash,validateBackupBytes,
-    writeValidatedBackup:async()=>({name:"synthetic-safety.zip",path:"backups/synthetic-safety.zip"}),
-    writeAuthority:{beginRestore:async()=>{},endRestore:()=>{},disable:()=>{},journaledDelete:async target=>{
+    writeValidatedBackup:async()=>({name:safetyBackupName,path:"backups/"+safetyBackupName}),
+    writeAuthority:{beginRestore:async()=>{},endRestore:()=>{},disable:()=>{},journaledCreate:async target=>{
+      const prefix="System Files/Workspace/",relative=target.slice(prefix.length);
+      if(!relative.startsWith("data/history/")||files.has(relative))throw new Error("Synthetic history destination is unavailable");
+      files.set(relative,new Uint8Array());
+      const handle={path:relative,isSameEntry:async other=>other===handle};createdHistoryHandles.set(relative,handle);
+      events.push("create:"+target);return handle;
+    },journaledDelete:async target=>{
       const prefix="System Files/Workspace/data/history/";
       if(target.startsWith(prefix))files.delete("data/history/"+target.slice(prefix.length));
       events.push("delete:"+target);
     }},
+    nativeFileAt:async path=>createdHistoryHandles.get(path.join("/"))||{path:path.join("/")},
     maintenanceIO:{remove:async path=>{files.delete(path);events.push("remove:"+path);}},
     physicalWorkspacePath:path=>["System Files","Workspace",...path],
     status:()=>{},console
   });
-  vm.runInContext(restoreSupport+"\n"+historyReplaceSource+"\n"+identitySource+"\n"+restoreSource+"\nthis.runRestore=restoreSelectedBackup;",context);
+  vm.runInContext(inventorySource+"\n"+restoreSupport+"\n"+historyReplaceSource+"\n"+identitySource+"\n"+restoreSource+"\nthis.scanBackups=scanRecoveryBackups;this.selectBackup=refreshRecoveryBackupSelection;this.runRestore=restoreSelectedBackup;",context);
 
+  await context.scanBackups();
+  context.ui.restoreBackupSelect.value=selectedBackupName;
+  await context.selectBackup();
   await context.runRestore();
   const restored=JSON.parse(JSON.stringify(model.state));
   assert.deepEqual(restored.records[0].management,manualState.records[0].management,

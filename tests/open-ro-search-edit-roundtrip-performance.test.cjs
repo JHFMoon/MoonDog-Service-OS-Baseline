@@ -15,6 +15,7 @@ function section(startText, endText) {
 }
 const production = [
   section("  function ownerAssignmentSourceForManagerSave(", "  function pruneClosedRecords("),
+  section("  function followUpTimeDetails(", "  function sortOpenRoRows("),
   section("  function sortOpenRoRows(", "  function renderTable()"),
   section("  function renderTable()", "\n  function "),
   section("  async function writeJson(", "\n  async function "),

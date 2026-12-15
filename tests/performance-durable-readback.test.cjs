@@ -21,7 +21,7 @@ function fixture(mode = "verified") {
   }, updatedAt: "previous"};
   const snapshot = {date: "2026-10-21", periodEnd: "2026-10-21", total: 20,
     advisors: {"101": {gross: 20}}, validation: {source: "synthetic"}, sourceSha256,
-    sourceStoreConfidence: "configured-destination-only"};
+    sourceStoreConfidence: "configured-destination-only", sourceModifiedAt: ""};
   const model = {performance: structuredClone(previous)};
   const events = [];
   let disk = structuredClone(previous);

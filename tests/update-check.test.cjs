@@ -58,7 +58,7 @@ test("Beta channel selects the current newer Beta when it is ahead of Stable", a
   const activeManifest=JSON.parse(fs.readFileSync(path.join(__dirname, "..", "updates", "manifest.json"), "utf8"));
   assert.equal(activeManifest.stable.migrationRequired, false);
   assert.equal(activeManifest.beta.migrationRequired, false);
-  const fromLocal=await check({currentVersion:"0.10.9",channel:"beta",manual:true,
+  const fromLocal=await check({currentVersion:"0.10.17",channel:"beta",manual:true,
     fetcher:fetchManifest(activeManifest)});
   assert.equal(fromLocal.status,"newer-version");
   assert.equal(fromLocal.channel,"beta");
@@ -68,7 +68,7 @@ test("Beta channel selects the current newer Beta when it is ahead of Stable", a
   const unsupported=await check({currentVersion:"0.10.8",channel:"beta",manual:true,
     fetcher:fetchManifest(activeManifest)});
   assert.equal(unsupported.status,"incompatible");
-  assert.equal(unsupported.minimumCompatibleVersion,"0.10.9");
+  assert.equal(unsupported.minimumCompatibleVersion,"0.10.17");
 });
 
 test("current Beta can select the verified Stable package as a channel downgrade", async () => {

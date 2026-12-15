@@ -46,7 +46,7 @@ function harness({pauseAt="",permissionState="granted",watchError=null}={}){
   const pause=async phase=>{
     if(pauseAt===phase){enter();await gate;}
   };
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,folderWatch,writeAuthority,
     workspaceRecoveryBusy:false,
     get workspaceConnectionBusy(){return state.workspaceConnectionBusy;},

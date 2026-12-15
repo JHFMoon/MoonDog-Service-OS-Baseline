@@ -16,7 +16,9 @@ assert.ok(start >= 0 && end > start, "canonical production source-confidence sel
 const selector = app.slice(start, end);
 const today = "2026-10-20"; // Tuesday; previous completed operating day is Monday.
 const prior = "2026-10-19";
-const sources = ["sapr", "nextAppointments"];
+// SAPR is a verified interval report and intentionally cannot use the
+// point-observation fallback supported by the appointment feed.
+const sources = ["nextAppointments"];
 
 function evidenceFor(key, snapshot) {
   const before = JSON.stringify(snapshot);
@@ -94,6 +96,25 @@ test("older, impossible, or conflicting end-only reports do not certify prior-da
     const missing = evidenceFor(key, null);
     assert.equal(missing.status, "missing", key);
   }
+});
+
+test("SAPR requires a verified interval and working-day basis for source-period confidence", () => {
+  const interval = {
+    periodStart: "2026-10-01", periodEnd: prior,
+    saprDaysCompleted: 1, saprTotalDays: 22,
+    validation: {saprDaysVerified: true}
+  };
+  const current = evidenceFor("sapr", interval);
+  assert.equal(current.status, "current");
+  assert.equal(current.reportPeriodVerified, true);
+
+  const pointOnly = evidenceFor("sapr", {
+    periodEnd: prior, saprDaysCompleted: 1, saprTotalDays: 22,
+    validation: {saprDaysVerified: true}
+  });
+  assert.equal(pointOnly.status, "invalid");
+  assert.equal(pointOnly.safeForCurrent, false);
+  assert.equal(pointOnly.reportPeriodVerified, false);
 });
 
 test("VIR keeps valid point observations from today and the prior day without borrowing an interval", () => {

@@ -26,6 +26,8 @@ const original = Object.freeze({
   observationTimestamp: "2026-10-29T17:30:00.000Z",
   sourceModifiedAt: "2026-10-29T17:30:00.000Z",
   releaseWeek: "2026-10-26",
+  saprDaysCompleted: 20, saprTotalDays: 23,
+  validation: {saprDaysVerified: true, finalTotalsVerified: true},
   generatedAt: "2026-10-29T17:30:00.000Z",
   rows: 0
 });

@@ -38,6 +38,10 @@ const homeStart = app.indexOf("  function renderOverviewIntelligence() {");
 const homeEnd = app.indexOf("  const renderOverviewIntelligenceBase=renderOverviewIntelligence;", homeStart);
 assert.ok(homeStart >= 0 && homeEnd > homeStart, "Missing production Home VIR renderer");
 const home = app.slice(homeStart, homeEnd);
+const csiHelpersStart = app.indexOf("  function currentCsiScoringWindow(");
+const csiHelpersEnd = app.indexOf("  function latestCsiRefreshDate(", csiHelpersStart);
+assert.ok(csiHelpersStart >= 0 && csiHelpersEnd > csiHelpersStart, "Missing production verified current CSI selector");
+const csiHelpers = app.slice(csiHelpersStart, csiHelpersEnd);
 
 function viewNode() {
   return { textContent: "", className: "", children: [],
@@ -99,7 +103,7 @@ test("synthetic VIR observation keeps its source date through durable storage an
     performanceFormat: value => String(value),
     shortDate: value => value === "2026-10-22" ? "Oct 22" : String(value || "—")
   });
-  vm.runInContext(parser + "\n" + verification + "\n" + lineage + "\n" + evidence + "\n" + meetingEvidence + "\n" + home + "\n" +
+  vm.runInContext(parser + "\n" + verification + "\n" + lineage + "\n" + evidence + "\n" + meetingEvidence + "\n" + csiHelpers + "\n" + home + "\n" +
     'VIR_NAME_CODES["demo advisor"] = "A1"; this.parseVirCsv = parseVirCsv; this.saveVirSnapshot = saveVirSnapshot; this.latestVirObservation = latestVirObservation; this.virMeetingEvidence = virMeetingEvidence; this.virCompletenessEvidence = virCompletenessEvidence; this.renderHome = renderOverviewIntelligence;',
     context);
 
@@ -124,7 +128,7 @@ test("synthetic VIR observation keeps its source date through durable storage an
   assert.deepEqual(history.map(([type, message, metadata]) => [type, message, { ...metadata }]), [[
     "vir-import",
     "Added independent VIR point-in-time observation",
-    { fileName: "synthetic-vir.csv", observationDate: "2026-10-22", totalROs: 4, sourceStoreConfidence: "unknown", sourceSha256: null }
+    { fileName: "synthetic-vir.csv", observationDate: "2026-10-22", totalROs: 4, sourceStoreConfidence: "unknown", sourceSha256: null, sourceModifiedAt: "2026-10-22T19:00:00.000Z" }
   ]], "VIR history must retain the source, observation date, calculation input, and explicit unknown store confidence");
 
   assert.equal(Object.hasOwn(stored, "effectiveDataThrough"), false);

@@ -14,9 +14,11 @@ function source(start, end, label) {
 }
 const evidenceSource = source("  function metricEvidence({", "  function metricEvidenceText(", "metric evidence");
 const snapshotSource = source("  function latestOperationalSnapshot(", "  function csiReportedPeriod(", "snapshot selector");
+const csiPeriodSource = source("  function csiReportedPeriod(", "  function verifiedVirSourceObservationDate(", "CSI report period selector");
 const menuValidator = source("  function verifiedMenuTrendReleases(", "  function trendCoverageAudit(", "Menu validated period selector");
 const menuSource = source("  function sourceFreshness(", "  function metricDependencyEvidence(", "Menu freshness adapter");
 const menuEvidenceSource = source("  function menuMeetingEvidence(", "  function csiMetricEvidence(", "Menu evidence");
+const verifiedCsiSource = source("  function verifiedCurrentCsiSurveys(", "  function verifiedCsiNoResponses(", "verified CSI survey guard");
 const homeSource = source("  function renderOverviewIntelligence() {",
   "  const renderOverviewIntelligenceBase=renderOverviewIntelligence;", "Home renderer");
 
@@ -62,6 +64,7 @@ function renderMenu(sourceSnapshot, expectation = "recommended") {
     managerAttentionRequests: () => [],
     trendCoverageAudit: () => ({}),
     currentCsiSurveys: () => ({}),
+    currentCsiScoringWindow: () => ({ start: "2026-11-01", end: "2026-11-02" }),
     latestCsiRefreshDate: () => "",
     npsSummary: () => ({ responses: 0 }),
     reportNeeds: () => ({}),
@@ -70,8 +73,8 @@ function renderMenu(sourceSnapshot, expectation = "recommended") {
     performanceFormat: x => String(x),
     shortDate: x => String(x || "—")
   });
-  vm.runInContext(menuValidator + "\n" + menuSource + "\n" + evidenceSource + "\n" + snapshotSource + "\n" +
-    menuEvidenceSource + "\n" + homeSource +
+  vm.runInContext(menuValidator + "\n" + menuSource + "\n" + evidenceSource + "\n" + snapshotSource + "\n" + csiPeriodSource + "\n" +
+    verifiedCsiSource + "\n" + menuEvidenceSource + "\n" + homeSource +
     "\nthis.renderActualHome=renderOverviewIntelligence;", ctx);
   assert.doesNotThrow(() => ctx.renderActualHome());
   return { summary: readText(ui.menuSummary), coverage: ui.menuCoverage.textContent };

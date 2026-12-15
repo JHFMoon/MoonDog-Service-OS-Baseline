@@ -36,7 +36,7 @@ test("Report Inbox retries a temporary file read failure, confirms stability, an
     readError: true
   };
   const window = { scrollX: 0, scrollY: 0, scrollTo() {} };
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model, folderWatch, window, writeAuthority: { canWrite: true }, workspaceConnectionBusy: false, workspaceRecoveryBusy: false, postConnectionScanBusy: false,
     dailyImportBusy: false, appointmentImportBusy: false,
     AUTO_IMPORT_PATH: ["data", "auto-import.json"],
@@ -102,7 +102,7 @@ test("overlapping Report Inbox scans share the busy guard and still import a sta
   const firstRead = new Promise(resolve => { markFirstRead = resolve; });
   const firstGate = new Promise(resolve => { releaseFirstRead = resolve; });
   const imported = [];
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model, folderWatch, window: { scrollX: 0, scrollY: 0, scrollTo() {} },
     writeAuthority: { canWrite: true }, workspaceConnectionBusy: false, workspaceRecoveryBusy: false, postConnectionScanBusy: false, dailyImportBusy: false, appointmentImportBusy: false,
     AUTO_IMPORT_PATH: ["data", "auto-import.json"],
@@ -160,7 +160,7 @@ test("Report Inbox retains its stable marker and retries after a transient impor
   };
   const diagnostics = [];
   let imports = 0;
-  const context = vm.createContext({
+  const context = vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model, folderWatch, window: { scrollX: 0, scrollY: 0, scrollTo() {} },
     writeAuthority: { canWrite: true }, workspaceConnectionBusy: false, workspaceRecoveryBusy: false, postConnectionScanBusy: false, dailyImportBusy: false, appointmentImportBusy: false,
     AUTO_IMPORT_PATH: ["data", "auto-import.json"],

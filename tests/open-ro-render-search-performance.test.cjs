@@ -14,6 +14,7 @@ function source(name){
   return app.slice(start,end);
 }
 const production=[
+  source('followUpTimeDetails'),
   source('advisorShownInSection'),source('openRoRecordVisible'),source('openRoVisibleRecords'),
   source('managementStatusDefinitions'),source('statusById'),source('canonicalReviewStatus'),
   source('currentCdkReviewStatus'),source('statusForRecord'),source('normalizeCommunication'),

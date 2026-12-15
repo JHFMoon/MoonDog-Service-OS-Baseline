@@ -21,7 +21,7 @@ const scanSource=app.slice(scanStart,scanEnd);
 function scanContext(model,folderWatch,runImport){
   const candidate={name:"synthetic-interrupted-report.xlsx",relativePath:"Report Inbox/synthetic-interrupted-report.xlsx",
     signature:"synthetic-interrupted-signature",location:"inbox"};
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model,folderWatch,writeAuthority:{canWrite:true,authorityEpoch:1},workspaceConnectionBusy:false,
     workspaceRecoveryBusy:false,postConnectionScanBusy:false,dailyImportBusy:false,appointmentImportBusy:false,
     folderWatchEnabled:()=>true,permission:async()=>"granted",watchStatus(){},watchCandidates:async()=>[candidate],
@@ -61,7 +61,7 @@ test("interrupted Report Inbox intake restarts from a fresh stability observatio
 
 test("switching the watched Workspace clears its queue and leaves no stale check cursor",()=>{
   const storeA={name:"SYNTHETIC Store A"},storeB={name:"SYNTHETIC Store B"};
-  const context=vm.createContext({
+  const context=vm.createContext({manualWorkspacePickerOpen:false,manualWorkspaceChoiceGeneration:0,
     model:{root:storeB},REPORT_INBOX:"Report Inbox",now:()=>"2026-12-07T12:00:00.000Z",
     folderWatchEnabled:()=>true,recordDiagnostic(){},ui:{folderWatchStatus:{},folderWatchDetail:{}},
     document:{hidden:false},setInterval:()=>1,clearInterval(){},

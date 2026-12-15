@@ -10,17 +10,17 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
 const launcher = process.argv[2];
-if (!launcher) throw new Error("usage: smoke_beta_package.mjs <clean-install-launcher.html>");
+const manifestPath = process.argv[3];
+const packagePath = process.argv[4];
+if (!launcher || !manifestPath || !packagePath) throw new Error("usage: smoke_beta_package.mjs <clean-install-launcher.html> <synthetic-manifest.json> <synthetic-package.json>");
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const installRoot = path.dirname(path.resolve(launcher));
 const appRoot = path.join(installRoot, "System Files");
-const manifest = JSON.parse(fs.readFileSync(path.join(repository, "updates/manifest.json"), "utf8"));
+const manifest = JSON.parse(fs.readFileSync(path.resolve(manifestPath), "utf8"));
 const beta = manifest.beta;
-const packageName = `moondog-${beta.version}.json`;
-const packagePath = `updates/packages/${packageName}`;
-const expectedPackageUrl = `https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/${packagePath}`;
-const packageBytes = fs.readFileSync(path.join(repository, packagePath));
+const expectedPackageUrl = beta.packageUrl;
+const packageBytes = fs.readFileSync(path.resolve(packagePath));
 const packageHash = createHash("sha256").update(packageBytes).digest("hex");
 if (beta.packageUrl !== expectedPackageUrl || beta.sha256 !== packageHash) {
   throw new Error("The Beta manifest does not identify the exact local package bytes.");
@@ -538,13 +538,15 @@ try {
           sha256:"a".repeat(64)
         });
       });
-    globalThis.MoonDogPackageVerification.verify = async () => ({
-      status:"verified", version:nextVersion, channel:"beta",
+    globalThis.MoonDogPackageVerification.verify = async options => ({
+      status:"verified", version:options?.version||nextVersion,
+      channel:(options?.version||nextVersion).includes("-beta.")?"beta":"stable",
       sha256:"a".repeat(64), migrationRequired:false,
-      minimumCompatibleVersion:"0.10.9"
+      minimumCompatibleVersion:"0.10.17"
     });
-    globalThis.MoonDogPackagePlan.dryRun = async () => ({
-      add:[], replace:["assets/app.js"], delete:[], unchanged:[], rejected:[]
+    globalThis.MoonDogPackagePlan.dryRun = async ({verifiedPackage}) => ({
+      add:[], replace:verifiedPackage.version===nextVersion?["assets/app.js"]:[],
+      delete:[], unchanged:[], rejected:[]
     });
     // Retain the real production installer for a separate denied-permission
     // browser proof; the phase-rendering fixture below is deliberately mocked.
@@ -646,12 +648,14 @@ try {
       status:"newer-version",version:nextVersion,channel:"beta",
       sha256,packageUrl:"https://example.test/synthetic-denied-folder"
     });
-    globalThis.MoonDogPackageVerification.verify = async () => ({
-      status:"verified",version:nextVersion,channel:"beta",sha256,bytes,
-      minimumCompatibleVersion:"0.10.9",migrationRequired:false
+    globalThis.MoonDogPackageVerification.verify = async options => ({
+      status:"verified",version:options?.version||nextVersion,
+      channel:(options?.version||nextVersion).includes("-beta.")?"beta":"stable",sha256,bytes,
+      minimumCompatibleVersion:"0.10.17",migrationRequired:false
     });
-    globalThis.MoonDogPackagePlan.dryRun = async () => ({
-      add:[],replace:["assets/app.js"],delete:[],unchanged:[],rejected:[]
+    globalThis.MoonDogPackagePlan.dryRun = async ({verifiedPackage}) => ({
+      add:[],replace:verifiedPackage.version===nextVersion?["assets/app.js"]:[],
+      delete:[],unchanged:[],rejected:[]
     });
     document.dispatchEvent(new Event("moondog-data"));
   }, syntheticNextVersion);

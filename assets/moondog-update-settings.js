@@ -102,6 +102,21 @@
   }
   const updateRootReady = () => state.rootPreflight?.verified === true && state.rootPreflight.root === appRoot();
   function clearPlan() { planText.textContent = ""; planText.hidden = true; }
+  async function reportSelectedInstallationChanged(message) {
+    const detail = message || "The selected installation changed. Reconnect and verify the folder before continuing.";
+    state.check = null;
+    state.checkFor = null;
+    state.dismissed = null;
+    state.rootPreflight = null;
+    clearPlan();
+    installedVersion = "";
+    comparisonVersion = "";
+    installedChannel = "";
+    field("updateInstalledVersion").textContent = "Unverified";
+    field("updateInstalledChannel").textContent = "Unverified";
+    status.textContent = detail;
+    await setProgress({ phase: "error", percent: null, label: "Selected installation changed", detail });
+  }
   function postUpdateReady() {
     const receipt=state.postUpdateFresh;
     return Boolean(receipt && receipt.root===appRoot() && receipt.version===declaredBetaVersion &&
@@ -782,7 +797,10 @@
       let sameEntry = false;
       try { sameEntry = await confirmedRoot.isSameEntry(selectedRoot); }
       catch (_) { /* Without a verified folder identity, nothing may start. */ }
-      if (selectedRoot !== appRoot()) return;
+      if (selectedRoot !== appRoot()) {
+        await reportSelectedInstallationChanged("Selected installation changed while verifying Fresh identity. No update or reset was started.");
+        return;
+      }
       if (!sameEntry || !freshAvailable() || confirmedOffer !== state.check) {
         status.textContent = "The Fresh package or folder could not be verified. No update was started.";
         return;
@@ -799,7 +817,10 @@
       // The selected root can change or become unreadable since the update offer.
       // Revalidate before package download or even a proposed file change.
       const rootInspection = await inspectUpdateInstallation(selectedRoot);
-      if (selectedRoot !== appRoot()) return;
+      if (selectedRoot !== appRoot()) {
+        await reportSelectedInstallationChanged("Selected installation changed during update health check. No update was started.");
+        return;
+      }
       state.rootPreflight = rootInspection;
       if (!rootInspection.verified)
         throw new Error(rootInspection.detail || "The connected installation changed. No update started.");
@@ -856,11 +877,15 @@
         throw new Error("Selected installation changed before update installation; no files were modified.");
       const outcome = await global.MoonDogUpdateInstall.apply({ verifiedPackage: verified,
         appDirectoryHandle: selectedSystem, workspaceDirectoryHandle: selectedRoot,
+        trustedAllowlist: catalog, expectedPlan: plan, confirmed: true,
         onProgress: event => selectedRoot === appRoot() ?
           setProgress({ ...event, percent: Math.round(28 + (Math.max(0, Math.min(100, Number(event.percent) || 0)) * .72)) }) : undefined });
       // The durable installer journal belongs to the original selected copy.
       // Do not clear or mark the newly connected installation based on that result.
-      if (selectedRoot !== appRoot()) return;
+      if (selectedRoot !== appRoot()) {
+        await reportSelectedInstallationChanged("The selected installation changed during update. The newly connected installation remains unverified.");
+        return;
+      }
       status.textContent = outcome.status === "installed" ?
         `Update verified. Reloading to use version ${outcome.version}. Rollback backup saved in System Files/Workspace/backups/system-updates/.` :
         outcome.status === "rolled-back" ? "Update failed and original app files were verified restored. Rollback backup saved in System Files/Workspace/backups/system-updates/." :
@@ -927,7 +952,10 @@
         verifiedReloadVersion = outcome.version;
       }
     } catch (error) {
-      if (selectedRoot !== appRoot()) return;
+      if (selectedRoot !== appRoot()) {
+        await reportSelectedInstallationChanged(error?.message || "Selected installation changed during update. The newly connected installation remains unverified.");
+        return;
+      }
       // A verified Beta followed by an explicitly typed, pre-mutation busy
       // rejection is NOT an interrupted Fresh deletion. The source reset
       // function emits this code only before writing the durable reset marker.
@@ -1006,7 +1034,10 @@
       if (recoveryRoot !== appRoot())
         throw new Error("Selected installation changed after recovery confirmation. Nothing was restored.");
       await setProgress({ phase: "recovery", percent: 5, label: "Preparing recovery", detail: "Checking the selected rollback backup" });
-      if (!sameRecoveryRoot()) return;
+      if (!sameRecoveryRoot()) {
+        await reportSelectedInstallationChanged("Selected installation changed before recovery. No files were restored.");
+        return;
+      }
       const catalog = [...new Set([...(global.__moondogMaintenance?.runtimePaths || []), "assets/moondog-update-check.js",
         "assets/moondog-update-verify.js", "assets/moondog-update-plan.js",
         "assets/moondog-update-model.js", "assets/moondog-update-install.js",
@@ -1017,14 +1048,20 @@
       const outcome = await global.MoonDogUpdateInstall.recover({ appDirectoryHandle: recoverySystem,
         workspaceDirectoryHandle: recoveryRoot, backupName, trustedAllowlist: catalog,
         confirmed: true, onProgress: event => sameRecoveryRoot() ? setProgress(event) : undefined });
-      if (!sameRecoveryRoot()) return;
+      if (!sameRecoveryRoot()) {
+        await reportSelectedInstallationChanged("Selected installation changed during recovery. No files were restored.");
+        return;
+      }
       status.textContent = outcome.status === "restored" ?
         "Original application files were verified restored. Restart Service Operations Dashboard." :
         `Recovery could not be verified. Keep the backup intact. ${outcome.reason || ""}`;
       if (outcome.status === "restored") { state.recoveryRequired = false; save(); await setProgress({ phase: "complete", percent: 100, label: "Recovery complete", detail: "Original application files were verified restored." }); await refreshRecovery(); }
       else await setProgress({ phase: "error", percent: state.progress?.percent || 15, label: "Recovery could not be verified", detail: outcome.reason || "Keep the rollback backup intact." });
     } catch (error) {
-      if (!sameRecoveryRoot()) return;
+      if (!sameRecoveryRoot()) {
+        await reportSelectedInstallationChanged(error?.message || "Selected installation changed during recovery. No files were restored.");
+        return;
+      }
       if (error?.name !== "AbortError") status.textContent = "Recovery stopped: " + error.message;
       await setProgress({ phase: "error", percent: state.progress?.percent || 5, label: "Recovery stopped", detail: error.message || "Recovery could not continue." });
     } finally { state.busy = false; render(); }

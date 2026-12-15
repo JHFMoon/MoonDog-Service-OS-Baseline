@@ -3,59 +3,58 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+
 const root = path.resolve(__dirname, "..");
-const workflow = fs.readFileSync(path.join(root, ".github/workflows/repair-center-pages.yml"), "utf8");
-const publisher = fs.readFileSync(path.join(root, ".github/workflows/offline-distribution.yml"), "utf8");
-const smoke = fs.readFileSync(path.join(root, "scripts/smoke_repair_center.mjs"), "utf8");
+const release = fs.readFileSync(path.join(root, ".github/workflows/clean-release.yml"), "utf8");
+const cleanInstall = fs.readFileSync(path.join(root, ".github/workflows/clean-install-proof.yml"), "utf8");
+const distributionSmoke = fs.readFileSync(path.join(root, "scripts/smoke_distribution.mjs"), "utf8");
+const repairSmoke = fs.readFileSync(path.join(root, "scripts/smoke_repair_center.mjs"), "utf8");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
-test("site-only workflow responds to main push security completion and optional manual dispatch", () => {
-  assert.match(workflow, /workflow_run:\s*\n\s*workflows:\s*\n\s*- Public Repository History Safety Audit/);
-  assert.match(workflow, /types: \[completed\]/);
-  assert.match(workflow, /branches: \[main\]/);
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /github\.event\.workflow_run\.event == 'push'/);
-  assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
-  assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
-  assert.match(workflow, /python3 scripts\/verify_repair_center_gate\.py/);
+test("release candidate uses scoped permissions and falls back to an ordinary review PR", () => {
+  assert.match(release, /prepare-channel-candidate:[\s\S]*?permissions:\s*contents: write\s*pull-requests: write/);
+  assert.match(release, /github\.event_name == 'workflow_dispatch'[\s\S]*?github\.ref == 'refs\/heads\/main'/);
+  assert.match(release, /gh pr create --repo "\$GITHUB_REPOSITORY" --base main/);
+  assert.match(release, /GitHub Actions is not permitted to create or approve pull requests/);
+  assert.match(release, /open a normal pull request here/);
+  assert.match(release, /compare_url="https:\/\/github\.com\/\$\{GITHUB_REPOSITORY\}\/compare\/main\.\.\.\$\{branch\}\?expand=1"/);
 });
 
-test("site-only publication remains scoped to validated main, not unreviewed branches", () => {
-  assert.match(workflow, /github\.event\.workflow_run\.head_sha \|\| github\.sha/);
-  assert.match(workflow, /persist-credentials: false/);
-  assert.match(workflow, /git\/ref\/heads\/main/);
-  assert.match(workflow, /actions: read/);
-  assert.match(workflow, /contents: read/);
-  assert.doesNotMatch(workflow, /contents: write/);
-  assert.doesNotMatch(workflow, /git push|gh release (upload|create)|installMoonDogUpdate/);
+test("packages are published only from main after immutable asset read-back verification", () => {
+  assert.match(release, /publish-channels:[\s\S]*?github\.event_name == 'push'[\s\S]*?github\.ref == 'refs\/heads\/main'/);
+  assert.match(release, /python3 scripts\/check_publication\.py/);
+  assert.match(release, /gh release download "\$beta_tag"/);
+  assert.match(release, /cmp "\$beta_package" "\$stage\/beta\/readback\//);
+  assert.match(release, /git show "\$beta_tag:updates\/packages\//);
+  assert.match(release, /cmp "\$stage\/beta\/tag-package\.json" "\$beta_package"/);
+  assert.match(release, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
+  const betaReadback = release.indexOf('cmp "$beta_package" "$stage/beta/readback/');
+  const latestFeed = release.indexOf("(site / 'latest.json').write_text");
+  const pagesArtifact = release.indexOf("actions/upload-pages-artifact@");
+  assert.ok(betaReadback >= 0 && latestFeed > betaReadback && pagesArtifact > latestFeed,
+    "public site metadata is generated only after the Beta package read-back matches");
 });
 
-test("site deployments share original distribution lock and preserve Stable", () => {
-  assert.match(workflow, /group: offline-distribution/);
-  assert.match(publisher, /group: offline-distribution/);
-  assert.match(workflow, /gh release view "\$TAG"/);
-  assert.match(workflow, /gh release download "\$TAG"/);
-  assert.match(workflow, /Service-Operations-Dashboard\.manifest\.json/);
-  assert.match(workflow, /site-version\.json/);
-  assert.doesNotMatch(workflow, /build_distribution\.py[\s\S]*--output/);
-  assert.doesNotMatch(workflow, /git checkout --detach|stable-release\.yml|gh release upload/);
+test("Pages deploy follows verified channel publication on main with only deployment permissions", () => {
+  const uploadAt = release.indexOf("actions/upload-pages-artifact@");
+  const deployAt = release.indexOf("  deploy-pages:");
+  assert.ok(uploadAt >= 0 && deployAt > uploadAt, "site artifact is built before the Pages deployment job");
+  const deploy = release.slice(deployAt);
+  assert.match(deploy, /if: github\.event_name == 'push'[\s\S]*?github\.ref == 'refs\/heads\/main'/);
+  assert.match(deploy, /needs: publish-channels/);
+  assert.match(deploy, /permissions:\s*pages: write\s*id-token: write/);
+  assert.match(deploy, /actions\/deploy-pages@/);
+  assert.doesNotMatch(deploy, /contents: write|gh release (create|upload)|git push/);
 });
 
-test("automated browser proof runs before and after Pages deployment, never with real Workspace files", () => {
-  assert.match(workflow, /runs-on: ubuntu-24\.04/);
-  assert.match(workflow, /node scripts\/smoke_repair_center\.mjs --local \.pages/);
-  assert.match(workflow, /node scripts\/smoke_repair_center\.mjs --live/);
-  assert.match(workflow, /actions\/deploy-pages@v4/);
-  assert.match(workflow, /needs: \[build-and-check, deploy\]/);
-  assert.match(smoke, /showDirectoryPicker/);
-  assert.match(smoke, /missing-journal/);
-  assert.match(smoke, /missing-workspace/);
-  assert.match(smoke, /unreadable/);
-  assert.match(smoke, /No files were changed or uploaded/);
-  assert.doesNotMatch(smoke, /writeFileSync|createWritable|requestPermission/);
-});
-
-test("site-only verifier has no branch or Stable promotion side effects", () => {
-  assert.doesNotMatch(workflow, /git checkout\s+main|git reset\s+--hard|stable-release\.yml/);
-  assert.doesNotMatch(workflow, /force: true|--force|gh api -X POST/);
-  assert.match(workflow, /npx playwright install --with-deps chromium/);
+test("clean-install proof smoke-checks the local Repair Center without writing Workspace files", () => {
+  assert.match(cleanInstall, /node scripts\/smoke_distribution\.mjs/);
+  assert.match(distributionSmoke, /smoke_repair_center\.mjs/);
+  assert.match(distributionSmoke, /Repair Center Chromium smoke failed/);
+  assert.match(repairSmoke, /showDirectoryPicker/);
+  assert.match(repairSmoke, /No files were changed or uploaded/);
+  assert.doesNotMatch(repairSmoke, /writeFileSync|createWritable|requestPermission/);
+  assert.match(html, /href="https:\/\/jhfmoon\.github\.io\/MoonDog-Service-OS-Baseline\/"[^>]*>Open the official MoonDog Repair Center/);
+  assert.doesNotMatch(html, /jhfmoon\.github\.io\/MoonDog-Service-OS\//,
+    "the standalone guide must use the Baseline release site, not the original repository");
 });

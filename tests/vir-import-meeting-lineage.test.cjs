@@ -23,6 +23,7 @@ const metricEvidence = extract("  function metricEvidence({", "  function metric
 const completeness = extract("  function virCompletenessEvidence(", "  function virMeetingEvidence()", "Meeting VIR completeness");
 const meetingEvidence = extract("  function virMeetingEvidence()", "  function virMeetingWindowComparison(", "Meeting VIR evidence");
 const home = extract("  function renderOverviewIntelligence() {", "  const renderOverviewIntelligenceBase", "Home renderer");
+const csiHelpers = extract("  function currentCsiScoringWindow(", "  function latestCsiRefreshDate(", "verified current CSI survey selection");
 
 
 test("synthetic VIR report keeps its observation date and values through durable import into Meeting evidence", async () => {
@@ -165,7 +166,7 @@ test("one synthetic VIR observation keeps its durable lineage consistent in Home
     document:{createElement:makeNode}
   });
   vm.runInContext(
-    parser+"\nVIR_NAME_CODES[\"demo advisor\"]=\"A1\";\n"+verified+"\n"+storage+"\n"+metricEvidence+"\n"+completeness+"\n"+meetingEvidence+"\n"+home+
+    parser+"\nVIR_NAME_CODES[\"demo advisor\"]=\"A1\";\n"+verified+"\n"+storage+"\n"+metricEvidence+"\n"+completeness+"\n"+meetingEvidence+"\n"+csiHelpers+"\n"+home+
     "\nthis.importVirFile=importVirFile;this.virMeetingEvidence=virMeetingEvidence;this.renderHome=renderOverviewIntelligence;",
     context
   );

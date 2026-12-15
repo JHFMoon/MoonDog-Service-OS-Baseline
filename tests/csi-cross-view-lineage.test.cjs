@@ -24,6 +24,26 @@ const meeting=extract(app,"  function meetingAdvisorTv(","  function renderMeeti
 const reportedSaprDays=extract(app,"  function validReportedSaprDays(","  function performancePlan(","SAPR date validation");
 const csiImporter=extract(app,"  const CSI_ADVISOR_CODES = {};","  const isoCell =","CSI importer");
 const digestHelper=extract(app,"  async function sha256(","  async function readFileBytes(","SHA-256 helper");
+// Execute the real CSI freshness dependency closure: the current-window and
+// survey selectors, verified-scope adapter, source registry lookup, and the
+// source-freshness evaluator. Only the business date and store time zone are
+// explicit synthetic environment inputs.
+const currentCsiFunctions=extract(app,"  function currentCsiScoringWindow(","  function latestCsiRefreshDate(","CSI current-window selectors");
+const latestCsiRefresh=extract(app,"  function latestCsiRefreshDate(","  function verifiedCsiNoResponses(","CSI source refresh date");
+const validCoverageDate=extract(app,"  function validCoverageDate(","  function coverageTimestamp(","coverage date validator");
+const csiReportedPeriod=extract(app,"  function csiReportedPeriod(","  function verifiedVirSourceObservationDate(","CSI report-period adapter");
+const sourceExpectation=extract(app,"  function sourceExpectation(","  function sourceAvailable(","source expectation lookup");
+const sourceFreshness=extract(app,"  function sourceFreshness(","  function metricDependencyEvidence(","source freshness evaluator");
+const csiAuthorityFunctions=[validCoverageDate,currentCsiFunctions,latestCsiRefresh,csiReportedPeriod,sourceExpectation,sourceFreshness].join("\n");
+
+function csiAuthorityFixture(csi){
+  const context=vm.createContext({
+    model:{settings:{csiPeriodStart:"2026-10-01"},operationalMetrics:{csi}},
+    freshness,localDateKey:()=>"2026-10-07",businessTimeZone:()=>"America/Los_Angeles"
+  });
+  vm.runInContext(csiAuthorityFunctions+"\nthis.inspect=()=>({evidence:sourceFreshness('csi'),surveys:verifiedCurrentCsiSurveys()});",context);
+  return context.inspect();
+}
 
 function node(){
   return {textContent:"",className:"",children:[],
@@ -70,14 +90,9 @@ async function importSyntheticCsi(){
 function crossViewHarness(model){
   const ui=Object.fromEntries(["moondogNeeds","nextAppointmentsSummary","nextAppointmentsCoverage","virSummary",
     "virCoverage","menuSummary","menuCoverage","csiSummary","csiCoverage"].map(key=>[key,node()]));
-  const imported=model.operationalMetrics.csi.imports.at(-1);
   const context=vm.createContext({
     model,ui,document:{createElement:()=>node()},freshness,
-    currentCsiSurveys:()=>model.operationalMetrics.csi.surveys,
-    latestCsiRefreshDate:()=>model.operationalMetrics.csi.lastSuccessfulRefreshDate,
-    sourceFreshness:key=>({key,safeForCurrent:true,status:"current",
-      sourceTimestamp:model.operationalMetrics.csi.lastSuccessfulRefreshAt||imported?.importedAt,
-      periodStart:imported?.scopeStart,periodEnd:imported?.scopeEnd}),
+    businessTimeZone:()=>"America/Los_Angeles",
     sourceStatusLabel:()=>"CURRENT",
     reportNeeds:()=>({csi:{label:"CSI",state:"CURRENT",reason:"verified scope",actions:[]}}),
     latestNextAppointmentsSnapshot:()=>null,latestVirObservation:()=>null,
@@ -94,7 +109,7 @@ function crossViewHarness(model){
     compactMoney:value=>"$"+String(Math.round(value/1000))+"K",
     meetingEscape:value=>String(value),console
   });
-  vm.runInNewContext(summary+"\n"+reportedSaprDays+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
+  vm.runInNewContext(csiAuthorityFunctions+"\n"+summary+"\n"+reportedSaprDays+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
     "\nthis.npsSummary=npsSummary;this.csiMetricEvidence=csiMetricEvidence;"+
     "this.renderHome=renderOverviewIntelligence;this.renderMeeting=meetingAdvisorTv;",context);
   const meetingEvidenceCalls=[];
@@ -118,11 +133,7 @@ test("one synthetic CSI observation keeps the same reporting period and source e
     "virCoverage","menuSummary","menuCoverage","csiSummary","csiCoverage"].map(key=>[key,node()]));
   const context=vm.createContext({
     model,ui,document:{createElement:()=>node()},freshness,
-    npsSummary:undefined,
-    currentCsiSurveys:()=>model.operationalMetrics.csi.surveys,
-    latestCsiRefreshDate:()=>model.operationalMetrics.csi.lastSuccessfulRefreshDate,
-    sourceFreshness:key=>({key,safeForCurrent:true,status:"current",sourceTimestamp:model.operationalMetrics.csi.lastSuccessfulRefreshAt,
-      periodEnd:"2026-10-06"}),
+    businessTimeZone:()=>"America/Los_Angeles",
     sourceStatusLabel:()=>"CURRENT",
     reportNeeds:()=>({csi:{label:"CSI",state:"CURRENT",reason:"verified scope",actions:[]}}),
     latestNextAppointmentsSnapshot:()=>null,latestVirObservation:()=>null,
@@ -139,7 +150,7 @@ test("one synthetic CSI observation keeps the same reporting period and source e
     compactMoney:value=>"$"+String(Math.round(value/1000))+"K",
     meetingEscape:value=>String(value),console
   });
-  vm.runInContext(summary+"\n"+reportedSaprDays+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
+  vm.runInContext(csiAuthorityFunctions+"\n"+summary+"\n"+reportedSaprDays+"\n"+evidence+"\n"+lineageHelper+"\n"+home+"\n"+meeting+
     "\nthis.npsSummary=npsSummary;this.csiMetricEvidence=csiMetricEvidence;"+
     "this.renderHome=renderOverviewIntelligence;this.renderMeeting=meetingAdvisorTv;",context);
 
@@ -169,20 +180,49 @@ test("one synthetic CSI observation keeps the same reporting period and source e
 
   assert.equal(summaryValue.responses,1);
   assert.equal(summaryValue.nps,100);
-  assert.equal(lineage.period,"2026-10-01 through 2026-10-06");
+  assert.equal(lineage.period,"Scoring window: 2026-10-01 through 2026-10-07");
+  assert.deepEqual({start:context.sourceFreshness("csi").periodStart,end:context.sourceFreshness("csi").periodEnd},
+    {start:"2026-10-01",end:"2026-10-06"},"scoring window stays distinct from the source-reported period");
   assert.equal(lineage.source,"Dealer Dashboard CSI");
   assert.equal(meetingEvidenceCalls.length,1,"Meeting must request CSI lineage evidence during rendering.");
   assert.equal(meetingEvidenceCalls[0].input,summaryValue,"Meeting must request evidence for the shared CSI summary.");
   assert.equal(meetingEvidenceCalls[0].evidence.period,lineage.period,"Meeting must consume the same verified period as Home.");
   assert.equal(meetingEvidenceCalls[0].evidence.source,lineage.source,"Meeting must consume the same source as Home.");
   assert.equal(meetingEvidenceCalls[0].evidence.verified,true);
-  assert.match(homeCoverage,/2026-10-01 through 2026-10-06/);
+  assert.match(homeCoverage,/verified period through 2026-10-06/);
   assert.match(homeCoverage,/refreshed 2026-10-07/);
-  assert.match(homeCoverage,/verified Pulse responses/);
+  assert.doesNotMatch(homeCoverage,/report date unverified/);
   assert.match(homeSummary,/100/);
   assert.match(meetingHtml,/CUSTOMER SCORE/);
   assert.match(meetingHtml,/>100<\/strong>/);
   assert.match(meetingHtml,/OCT 6/);
+});
+
+test("shipped CSI current-survey helper preserves positive authority and withholds missing or stale model evidence",()=>{
+  const survey={id:"synthetic-survey-01",surveyDate:"2026-10-06",classification:"Promoter",score:10};
+  const current=csiAuthorityFixture({
+    imports:[{scopeStart:"2026-10-01",scopeEnd:"2026-10-06",scopeVerified:true,importedAt:"2026-10-07T15:00:00Z"}],
+    surveys:{[survey.id]:survey}
+  });
+  assert.equal(current.evidence.status,"current");
+  assert.equal(current.evidence.safeForCurrent,true);
+  assert.equal(current.evidence.reportPeriodVerified,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.surveys)),{[survey.id]:survey});
+
+  const retained={...survey};
+  const missing=csiAuthorityFixture({imports:[],surveys:{[retained.id]:retained}});
+  assert.equal(missing.evidence.status,"missing");
+  assert.equal(missing.evidence.reportPeriodVerified,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(missing.surveys)),{});
+
+  const stale=csiAuthorityFixture({
+    imports:[{scopeStart:"2026-10-01",scopeEnd:"2026-10-02",scopeVerified:true,importedAt:"2026-10-07T15:00:00Z"}],
+    surveys:{[retained.id]:retained}
+  });
+  assert.equal(stale.evidence.status,"stale");
+  assert.equal(stale.evidence.safeForCurrent,false);
+  assert.equal(stale.evidence.reportPeriodVerified,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(stale.surveys)),{});
 });
 
 test("production CSI import readback feeds the same verified lineage into Home, Meeting, and history",async()=>{
@@ -216,14 +256,16 @@ test("production CSI import readback feeds the same verified lineage into Home, 
 
   assert.equal(summaryValue.responses,1);
   assert.equal(summaryValue.nps,100);
-  assert.equal(lineage.period,"2026-10-01 through 2026-10-06");
+  assert.equal(lineage.period,"Scoring window: 2026-10-01 through 2026-10-07");
+  assert.deepEqual({start:h.context.sourceFreshness("csi").periodStart,end:h.context.sourceFreshness("csi").periodEnd},
+    {start:"2026-10-01",end:"2026-10-06"},"scoring window stays distinct from the source-reported period");
   assert.equal(lineage.source,"Dealer Dashboard CSI");
   const meetingCalls=h.meetingEvidenceCalls.slice(beforeMeetingCalls).filter(call=>call.input===summaryValue);
   assert.ok(meetingCalls.length>0,"Meeting evaluates the imported shared CSI summary");
   assert.equal(meetingCalls[0].evidence.period,lineage.period);
   assert.equal(meetingCalls[0].evidence.source,lineage.source);
   assert.equal(meetingCalls[0].evidence.verified,true);
-  assert.match(h.ui.csiCoverage.textContent,/2026-10-01 through 2026-10-06/);
+  assert.match(h.ui.csiCoverage.textContent,/verified period through 2026-10-06/);
   assert.match(h.ui.csiCoverage.textContent,/2026-10-07/);
   assert.match(meetingHtml,/CUSTOMER SCORE/);
   assert.match(meetingHtml,/OCT 6/);

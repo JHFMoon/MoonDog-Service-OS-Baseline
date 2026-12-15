@@ -994,11 +994,16 @@ try{
                   const meetingFreshness=document.getElementById("meetingV3Freshness")?.textContent?.trim()||"";
                   const meetingComparison=document.getElementById("meetingV3GrossPrior")?.textContent?.trim()||"";
                   // The shell starts as WAITING FOR VERIFIED SOURCES / PRIOR 7
-                  // DAYS UNAVAILABLE. Only completed renderMeetingV3Accurate()
-                  // changes both to these safe rendered source/no-source labels.
+                  // DAYS UNAVAILABLE. The current renderer replaces those with
+                  // all four source states and either a verified comparison or
+                  // an explicit unavailable-period explanation.
                   const meetingReady=v!=="meeting"||Boolean(
-                    meetingFreshness.startsWith("UPDATED THROUGH ")&&
-                    meetingComparison.startsWith("Previous 7"));
+                    meetingFreshness.startsWith("SAPR ")&&
+                    meetingFreshness.includes(" · CSI ")&&
+                    meetingFreshness.includes(" · MENU ")&&
+                    meetingFreshness.includes(" · VIR ")&&
+                    (meetingComparison.startsWith("Previous 7 days · ")||
+                     meetingComparison==="Previous 7-day comparison not available"));
                   return {ms,active:!!target?.classList.contains("active"),rows,performanceReady,meetingReady};
                 },view);
                 if(!measurement.active||(view==="open-ro"&&measurement.rows<1)||!measurement.performanceReady||!measurement.meetingReady)
@@ -1346,10 +1351,17 @@ try{
               }),
               await measureScreenTask("meeting-source-readiness",async()=>{
                 await taskNavigate("meeting");
-                await connectedPage.waitForFunction(()=>document.getElementById("meetingV3Range")?.textContent?.includes("WAITING FOR VERIFIED SAPR")&&document.getElementById("meetingV3Freshness")?.textContent?.includes("AWAITING DATA"),null,{timeout:5000});
+                await connectedPage.waitForFunction(()=>{
+                  const period=document.getElementById("meetingV3Range")?.textContent?.trim()||"";
+                  const freshness=document.getElementById("meetingV3Freshness")?.textContent?.trim()||"";
+                  const sources=freshness.split(" · ");
+                  return period==="WAITING FOR VERIFIED SAPR"&&
+                    ["SAPR","CSI","MENU","VIR"].every(label=>sources.some(source=>source.startsWith(label+" ")));
+                },null,{timeout:5000});
                 const period=await connectedPage.locator("#meetingV3Range").innerText();
                 const readiness=await connectedPage.locator("#meetingV3Freshness").innerText();
-                if(!period.includes("WAITING FOR VERIFIED SAPR")||!readiness.includes("AWAITING DATA"))
+                if(period!=="WAITING FOR VERIFIED SAPR"||!readiness.startsWith("SAPR ")||
+                   !["CSI","MENU","VIR"].every(label=>readiness.includes(" · "+label+" ")))
                   throw Error("Meeting scoreboard did not identify its missing verified sources");
                 return period+"; "+readiness;
               }),

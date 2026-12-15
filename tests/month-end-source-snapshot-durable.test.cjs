@@ -154,7 +154,7 @@ test("concurrent source refresh during backup invalidates stale month candidate"
 });
 test("workspace changes during pending durable write never installs the stale snapshot in memory",async()=>{
   const h=harness({onMetricsWrite:model=>{model.root={name:"new-root"};}});
-  await assert.rejects(h.run(),/Workspace changed during durable verification/);
+  assert.equal(await h.run(),null,"a switched Workspace cancels the stale completion without claiming a lock");
   assert.strictEqual(h.model.operationalMetrics,h.originalRef);
   assert.deepEqual(copy(h.model.operationalMetrics),h.before);
   assert.equal(h.history.length,0);

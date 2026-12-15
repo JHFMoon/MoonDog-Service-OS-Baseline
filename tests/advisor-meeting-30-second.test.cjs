@@ -24,6 +24,12 @@ function render(opts={}){
   latestOperationalSnapshot:key=>({releaseWeek:key==="menu"?(opts.menuWeek||"2026-10-05"):"2026-10-05",advisors:{test:key==="vir"?{utilization:94}:{presentation:81,penetration:43}}}),
   menuMeetingEvidence:()=>({verified:current&&!older,status:older?"stale":current?"verified":"missing-source"}),
   csiMetricEvidence:()=>({verified:current&&nps>0}),
+  sourceFreshness:()=>({reportPeriodVerified:current&&!older,periodEnd:current&&!older?"2026-10-11":""}),
+  validCoverageDate:value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||""))?String(value):"",
+  validReportedSaprDays:snapshot=>current&&Number.isFinite(snapshot?.saprDaysCompleted)&&Number.isFinite(snapshot?.saprTotalDays)&&snapshot.saprDaysCompleted>=0&&snapshot.saprTotalDays>0&&snapshot.saprDaysCompleted<=snapshot.saprTotalDays,
+  localDateKey:()=>opts.today||"2026-10-12",
+  freshness:{timeParts:()=>({hour:opts.hour??19})},
+  businessTimeZone:()=>"UTC",
  };
  if(opts.loadSourceHelper){
   context.localDateKey=()=>opts.today||"2026-10-12";

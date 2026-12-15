@@ -115,7 +115,7 @@ test("if browser reload is unavailable, verified update offers manual refresh",a
 test("only a confirmed installed result enters the reload gate",()=>{
   assert.match(source,/if \(outcome\.status === "installed"\) \{/);
   assert.match(source,/verifiedReloadVersion = outcome\.version;/);
-  assert.match(source,/if \(verifiedReloadVersion\) reloadVerifiedUpdate\(verifiedReloadVersion\);/);
+  assert.match(source,/if \(verifiedReloadVersion\) reloadVerifiedUpdate\(verifiedReloadVersion, selectedRoot\);/);
   assert.match(source,/global\.location\.reload\(\)/);
   assert.doesNotMatch(source,/reloadVerifiedUpdate\(outcome\.version\)/);
 });
