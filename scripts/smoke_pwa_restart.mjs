@@ -212,6 +212,23 @@ async function settledSnapshot(page){
  }
  throw Error('Workspace writes must settle before restart');
 }
+async function waitForDurableMeetingBaseline(page){
+ await waitForAsyncCondition(page,async()=>{
+  const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+  let d=await navigator.storage.getDirectory();
+  for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+  const baseline=JSON.parse(await(await(await d.getFileHandle('meeting-cycle.json')).getFile()).text());
+  const count=Object.values(baseline.metrics||{}).filter(metric=>Number.isFinite(metric?.value)).length;
+  if(!baseline.cycleStart||count<1)return false;
+  const history=await d.getDirectoryHandle('history');
+  for await(const [name,handle] of history.entries()){
+   if(handle.kind!=='file'||!name.endsWith('.json')||name.startsWith('.moondog-txn-'))continue;
+   let event;try{event=JSON.parse(await(await handle.getFile()).text());}catch(_){continue;}
+   if(event.type==='meeting-cycle-baseline'&&event.details?.cycleStart===baseline.cycleStart&&event.details?.availableMetrics===count)return true;
+  }
+  return false;
+ },null,{timeout:90000,polling:250});
+}
 try{
  context=await launch();let page=await context.newPage();
  const waitMs=Number(process.env.PWA_PUBLICATION_WAIT_MS||0);
@@ -441,6 +458,7 @@ try{
   await otherTab.close();
   console.log(JSON.stringify({multiTabRefused:true,workspaceUnchanged:true}));
  }
+ if(process.env.PWA_SAPR==='1')await waitForDurableMeetingBaseline(page);
  before=await settledSnapshot(page);
  if(process.env.PWA_SAPR==='1')assertOperational(await readOperational(page));
  await context.close();context=null; // Actual Chromium process termination, same disk profile.
