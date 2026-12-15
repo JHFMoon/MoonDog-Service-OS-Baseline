@@ -493,20 +493,10 @@ try{
   assert.ok(coverageReadback.reviewDates.every(date=>date===monday),'all Monday promises remain saved across the full Worklist');
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'coverage state is visible on every Open RO Worklist row');
-  await page.reload();
-  await page.waitForFunction(()=>!document.body.innerText.includes('Connect Service Operations Dashboard to begin'),{},{timeout:60000});
-  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'),{},{timeout:60000});
-  await settledSnapshot(page);
-  await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
-  await page.locator('#clearFilters').click();
-  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
-  assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app restart');
-  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
-   'all coverage labels persist after app restart');
   page.off('dialog',review);
   await assertPublishedViews(page);
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
-   weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true,weekendWorklistRestartReadback:true}));
+   weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
  }
  if(fullJourney){
   const preserved=await settledSnapshot(page);
@@ -547,6 +537,13 @@ try{
  assertLifecyclePreservation(before,await snapshot(page),'Offline process restart');
  assert.match(await page.locator('body').innerText(),/Guided Setup|Home|Advisor/i);
  if(process.env.PWA_SAPR==='1'){
+  await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
+  await page.locator('#clearFilters').click();
+  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
+  assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app process restart');
+  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
+   'all coverage labels persist after app process restart');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
