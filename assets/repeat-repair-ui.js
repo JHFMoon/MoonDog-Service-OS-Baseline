@@ -98,7 +98,7 @@
     const linked = $("repeatRepairOpenRo").selectedOptions[0]?.value;
     const priorLinkStatus = value("rrPriorLink");
     return {
-      caseId: currentId,
+      caseId: $("repeatRepairExisting").value || currentId,
       status: value("rrStatus"),
       link: linked ? { kind: "open-ro", sourceRecordId: linked } : { kind: "manual" },
       intake: {

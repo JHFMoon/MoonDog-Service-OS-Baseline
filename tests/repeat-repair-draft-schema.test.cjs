@@ -205,6 +205,7 @@ test("dashboard binds draft saves to the connected Workspace and durable state w
   const ui = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-ui.js"), "utf8");
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-review.css"), "utf8");
+  assert.match(ui, /caseId: \$\("repeatRepairExisting"\)\.value \|\| currentId/);
   assert.match(html, /data-view="repeat-repair"/);
   assert.match(html, /<details id="rrTechStage"/);
   assert.match(html, /<details id="rrManagerStage"/);
