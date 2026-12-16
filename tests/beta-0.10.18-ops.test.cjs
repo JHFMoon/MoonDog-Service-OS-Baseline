@@ -49,7 +49,7 @@ assert.ok(app.includes("Workspace write guard is unavailable."));
 assert.ok(daily.includes("CONTROL PULSE"));
 assert.ok(daily.includes("Finish work before starting more"));
 assert.ok(daily.includes("You have an unsaved Home update"));
-assert.ok(daily.includes("['home','open-ro','assign-next','performance','meeting','tools']"));
+assert.ok(daily.includes("['home','open-ro','repeat-repair','assign-next','performance','meeting','tools']"));
 for (const label of ["Overdue","Due today","Missing plan","2+ days","5+ days","Customer update","Comebacks"]) {
   assert.ok(daily.includes(label), label);
 }

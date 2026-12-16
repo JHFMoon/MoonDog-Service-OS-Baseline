@@ -296,7 +296,9 @@ async function waitForDurableMeetingBaseline(page){
    const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
    let d=await navigator.storage.getDirectory();
    for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
-   const baseline=JSON.parse(await(await(await d.getFileHandle('meeting-cycle.json')).getFile()).text());
+   const baselineText=await(await d.getFileHandle('meeting-cycle.json')).getFile().then(file=>file.text());
+   let baseline;
+   try{baseline=JSON.parse(baselineText);}catch(error){if(error instanceof SyntaxError)return false;throw error;}
    const count=Object.values(baseline.metrics||{}).filter(metric=>Number.isFinite(metric?.value)).length;
    if(!baseline.cycleStart||count<1)return false;
    const history=await d.getDirectoryHandle('history');
