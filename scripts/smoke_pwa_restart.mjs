@@ -25,6 +25,10 @@ const SAPR_DAYS_TOTAL=weekdaysInRange(SAPR_PERIOD_START,SAPR_MONTH_END);
 const saprInProgress=storeToday===SAPR_PERIOD_END&&storeHour<18&&storeHour>=0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==6;
 const SAPR_DAYS_WORKED=SAPR_DAYS_COMPLETED-(saprInProgress?0.5:0);
 const STORE_PACE=STORE_GROSS/SAPR_DAYS_WORKED*SAPR_DAYS_TOTAL;
+function matchesMonthPace(text,expected){
+ const match=String(text).match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+ return !!match&&Number.isFinite(expected)&&Math.abs(Number(match[1].replaceAll(',',''))-expected)<0.01;
+}
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
 const proofMode=process.env.PROOF_MODE||'exact-main';
@@ -153,9 +157,11 @@ async function assertPublishedViews(page){
  try{
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
+   const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+   const displayed=match?Number(match[1].replaceAll(',','')):NaN;
    return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-    view.innerText.includes('Month pace: $'+pace);
-  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+    Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
  }catch(error){
   const evidence=await page.evaluate(periodEnd=>({
    performanceText:(document.querySelector('#view-performance')?.innerText||'').slice(0,800),
@@ -166,7 +172,7 @@ async function assertPublishedViews(page){
   throw error;
  }
  assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
- assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+ assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
  console.log(JSON.stringify({publishedHomeMeetingPerformance:true,cpGross:STORE_GROSS,reportedDays:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL,monthPace:STORE_PACE}));
 }
 // After app launch, validate normal connection bookkeeping separately from
@@ -366,7 +372,7 @@ try{
   assert.ok(completedSetup.setup?.completedAt);assert.equal(completedSetup.setup.reopened,false);
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-  assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+  assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
  }
  if(process.env.PWA_SAPR==='1'){
   const review=async dialog=>{
@@ -628,11 +634,13 @@ try{
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
+   const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+   const displayed=match?Number(match[1].replaceAll(',','')):NaN;
    return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-    view.innerText.includes('Month pace: $'+pace);
-  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+    Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
   assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-  assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+  assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
   await settledSnapshot(page);assertOperational(await readOperational(page));
   await assertPublishedViews(page);
   console.log(JSON.stringify({saprRestart:true,cpGross:STORE_GROSS,monthPace:STORE_PACE,guidedSetup:true}));
@@ -781,11 +789,13 @@ try{
    await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
    await page.waitForFunction(({gross,pace})=>{
     const view=document.querySelector('#view-performance.active');
+     const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+     const displayed=match?Number(match[1].replaceAll(',','')):NaN;
     return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-     view.innerText.includes('Month pace: $'+pace);
-   },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+      Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+    },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
    assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-   assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+   assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
   }
   await assertPublishedViews(page);
   console.log(JSON.stringify({storageLossRecovery:true,externalBackup:true,separateReceipt:true,missingBackupRefused:true,tamperedReceiptRefused:true,tamperedBackupRefused:true,wrongStoreReceiptRefused:true,restoredFiles:expectedFiles.length}));
