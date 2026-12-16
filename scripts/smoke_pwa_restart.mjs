@@ -620,7 +620,7 @@ try{
  if(process.env.PWA_SAPR==='1'){
   await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
   await page.locator('#clearFilters').click();
-  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
+  await page.waitForFunction(()=>document.querySelectorAll('#roTable tr[data-id]').length===7,{},{timeout:30000});
   assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app process restart');
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'all coverage labels persist after app process restart');
