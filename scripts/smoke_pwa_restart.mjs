@@ -507,7 +507,7 @@ try{
   await page.getByRole('button',{name:'Home',exact:true}).click();
   const prep=page.locator('.tomorrow-prep'),serviceDate=prep.locator('input[type=date]');
   await prep.waitFor({state:'visible'});
-  assert.match(await prep.locator('.tomorrow-prep-heading').innerText(),/Manager only/);
+  assert.match(await prep.locator('.tomorrow-prep-heading').innerText(),/Manager only/i);
   const nextDate=new Date(monday+'T12:00:00Z');nextDate.setUTCDate(nextDate.getUTCDate()+1);
   const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
   await serviceDate.fill(monday);
