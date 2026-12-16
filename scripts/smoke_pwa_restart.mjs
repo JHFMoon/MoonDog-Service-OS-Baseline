@@ -651,6 +651,7 @@ try{
      .find(record=>record.caseId===caseId)?.status||'missing';
    });
   },firstRepeatCase.caseId);
+  await page.locator('#rrStatus').selectOption('awaiting-action');
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
   const managerReviewReadback=await page.evaluate(caseId=>{
