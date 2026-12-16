@@ -78,6 +78,28 @@ async function openReviewStage(page,id){
  await page.locator(`#${id} > summary`).click();
  await page.waitForFunction(stageId=>document.getElementById(stageId)?.open===true,id,{timeout:5000});
 }
+async function waitForRepeatReviewStatus(page,caseId,status){
+ try{
+  await page.waitForFunction(([id,target])=>globalThis.__moondogDaily.repeatRepairDrafts()
+   .find(record=>record.caseId===id)?.status===target,[caseId,status]);
+ }catch(error){
+  const proof=await page.evaluate(async([id,target])=>{
+   const memory=globalThis.__moondogDaily.repeatRepairDrafts();
+   const durable=await globalThis.__moondogDaily.readJson('data/current-state.json');
+   const durableCases=durable?.repeatRepairReviews?.cases||[];
+   const memoryCase=memory.find(record=>record.caseId===id);
+   const durableCase=durableCases.find(record=>record.caseId===id);
+   const form=document.querySelector('#repeatRepairForm');
+   return{expectedStatus:target,memoryCaseFound:Boolean(memoryCase),memoryStatus:memoryCase?.status||'missing',
+    durableCaseFound:Boolean(durableCase),durableStatus:durableCase?.status||'missing',
+    selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===id,
+    formValid:Boolean(form?.checkValidity()),invalidFields:[...form.querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
+    reviewSavedMessage:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false};
+  },[caseId,status]);
+  console.log(JSON.stringify({repeatRepairStatusWaitReadback:proof}));
+  throw error;
+ }
+}
 async function shellProof(page){
  return page.evaluate(()=>new Promise((resolve,reject)=>{
   const channel=new MessageChannel();
@@ -585,6 +607,8 @@ try{
   await page.locator('#rrStatus').selectOption('awaiting-action');
   const managerReviewFormProbe=await page.evaluate(caseId=>({
    selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===caseId,
+   formValid:Boolean(document.querySelector('#repeatRepairForm')?.checkValidity()),
+   invalidFields:[...document.querySelector('#repeatRepairForm').querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
    status:document.querySelector('#rrStatus')?.value||'missing',
    classification:document.querySelector('#rrClassification')?.value||'missing',
    cause:document.querySelector('#rrCause')?.value||'missing',
@@ -594,8 +618,7 @@ try{
   }),firstRepeatCase.caseId);
   console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
   await page.locator('#repeatRepairForm button[type=submit]').click();
-  await page.waitForFunction(caseId=>globalThis.__moondogDaily.repeatRepairDrafts()
-   .find(record=>record.caseId===caseId)?.status==='awaiting-action',firstRepeatCase.caseId);
+  await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
   const managerReviewReadback=await page.evaluate(caseId=>{
    const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
    return {status:record?.status||'missing',classification:record?.manager?.classification||'missing',
@@ -619,8 +642,7 @@ try{
   await page.locator('#rrClosedDate').fill(repeatReviewDate);
   await page.locator('#rrStatus').selectOption('closed');
   await page.locator('#repeatRepairForm button[type=submit]').click();
-  await page.waitForFunction(caseId=>globalThis.__moondogDaily.repeatRepairDrafts()
-   .find(record=>record.caseId===caseId)?.status==='closed',secondRepeatCase.caseId);
+  await waitForRepeatReviewStatus(page,secondRepeatCase.caseId,'closed');
   await page.waitForFunction(()=>[...document.querySelectorAll('#repeatRepairSummary li')].some(item=>item.textContent==='Unknown / pending: 1'));
   const repeatSummary=await page.locator('#repeatRepairSummary').innerText();
   assert.match(repeatSummary,/Confirmed repeat cases\s+1/);
