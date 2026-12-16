@@ -56,6 +56,8 @@ const external=await mkdtemp(join(tmpdir(),'moondog-synthetic-external-backup-')
 let context;
 let manualRoReady=false;
 let tomorrowPrepExpectedDate=null;
+let expectedRestartRoCount=null;
+let expectedRestartCoverageCount=null;
 let nativeManifestId=null;
 let nativeStartUrl=null;
 const advancedRecovery=process.env.PWA_ADVANCED_RECOVERY==='1';
@@ -127,7 +129,9 @@ const readOperational=async page=>page.evaluate(async({requireManualRo,periodEnd
  for await(const [name,h] of history.entries())if(h.kind==='file'&&name.endsWith('.json')&&!name.startsWith('.moondog-txn-')){
   let event;try{event=JSON.parse(await(await h.getFile()).text());}catch(error){throw Error('History event '+name+': '+error);}if(event.type==='performance-import')imports++;
  }
- return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots[periodEnd],imports,record:state?.records?.find(row=>row.ro==='900001')||null};
+ return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots[periodEnd],imports,
+  record:state?.records?.find(row=>row.ro==='900001')||null,recordCount:state?.records?.length??null,
+  coverageCount:state?.records?.filter(row=>row.management?.needsCoverage===true).length??null};
 },{requireManualRo:manualRoReady,periodEnd:SAPR_PERIOD_END});
 function assertOperational(value){
  assert.equal(value.store.name,STORE_NAME);assert.equal(value.store.code,STORE_CODE);
@@ -591,7 +595,10 @@ try{
   console.log(JSON.stringify({multiTabRefused:true,workspaceUnchanged:true}));
  }
  before=await settledSnapshot(page);
- if(process.env.PWA_SAPR==='1')assertOperational(await readOperational(page));
+ if(process.env.PWA_SAPR==='1'){
+  const operational=await readOperational(page);assertOperational(operational);
+  expectedRestartRoCount=operational.recordCount;expectedRestartCoverageCount=operational.coverageCount;
+ }
  await context.close();context=null; // Actual Chromium process termination, same disk profile.
  context=await launch();await context.setOffline(true);
  const restartControl=await context.newPage();
@@ -620,10 +627,11 @@ try{
  if(process.env.PWA_SAPR==='1'){
   await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
   await page.locator('#clearFilters').click();
-  await page.waitForFunction(()=>document.querySelectorAll('#roTable tr[data-id]').length===7,{},{timeout:30000});
-  assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app process restart');
-  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
-   'all coverage labels persist after app process restart');
+  const expectedRows=expectedRestartRoCount??7,expectedCoverage=expectedRestartCoverageCount??expectedRows;
+  await page.waitForFunction(count=>document.querySelectorAll('#roTable tr[data-id]').length===count,expectedRows,{timeout:30000});
+  assert.equal(await page.locator('#roTable tr[data-id]').count(),expectedRows,'all rows from the final verified source return after app process restart');
+  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),expectedCoverage,
+   'all durable coverage labels return after app process restart');
   await page.getByRole('button',{name:'Home',exact:true}).click();
   if(tomorrowPrepExpectedDate){
    assert.equal(await page.locator('.tomorrow-prep-date input').inputValue(),tomorrowPrepExpectedDate,
