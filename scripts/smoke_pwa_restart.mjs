@@ -583,6 +583,16 @@ try{
   await page.locator('#rrFollowUpOwner').fill('Synthetic Follow-up Owner');
   await page.locator('#rrFollowUpDue').fill(monday);
   await page.locator('#rrStatus').selectOption('awaiting-action');
+  const managerReviewFormProbe=await page.evaluate(caseId=>({
+   selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===caseId,
+   status:document.querySelector('#rrStatus')?.value||'missing',
+   classification:document.querySelector('#rrClassification')?.value||'missing',
+   cause:document.querySelector('#rrCause')?.value||'missing',
+   reviewerRecorded:Boolean(document.querySelector('#rrManagerReviewer')?.value),
+   reviewDateRecorded:Boolean(document.querySelector('#rrManagerDate')?.value),
+   managerStageOpen:Boolean(document.querySelector('#rrManagerStage')?.open)
+  }),firstRepeatCase.caseId);
+  console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
   await page.locator('#repeatRepairForm button[type=submit]').click();
   const managerReviewReadback=await page.evaluate(caseId=>{
    const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
