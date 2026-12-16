@@ -72,6 +72,12 @@ async function waitForAsyncCondition(page,predicate,arg,{timeout=30000,polling=1
   await page.waitForTimeout(polling);
  }
 }
+async function openReviewStage(page,id){
+ const stage=page.locator(`#${id}`);
+ if(await stage.evaluate(element=>element.open))return;
+ await page.locator(`#${id} > summary`).click();
+ await page.waitForFunction(stageId=>document.getElementById(stageId)?.open===true,id,{timeout:5000});
+}
 async function shellProof(page){
  return page.evaluate(()=>new Promise((resolve,reject)=>{
   const channel=new MessageChannel();
@@ -536,7 +542,7 @@ try{
   await page.locator('#rrConcern').fill('Synthetic first concern on this RO');
   await page.locator('#rrCurrentTech').fill('SYN-TECH-CURRENT');
   await page.locator('#rrPreviousTech').fill('SYN-TECH-PRIOR');
-  await page.locator('#rrTechStage > summary').click();
+  await openReviewStage(page,'rrTechStage');
   await page.locator('#rrTechVerification').selectOption('yes');
   await page.locator('#rrTechRelation').selectOption('same');
   await page.locator('#rrTechReviewer').fill('Synthetic Technician Reviewer');
@@ -567,7 +573,7 @@ try{
   repeatCases=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts());
   assert.equal(repeatCases.length,2,'saving the same RO and concern again updates one case');
   await page.locator('#repeatRepairExisting').selectOption(firstRepeatCase.caseId);
-  await page.locator('#rrManagerStage > summary').click();
+  await openReviewStage(page,'rrManagerStage');
   await page.locator('#rrClassification').selectOption('confirmed-repeat');
   await page.locator('#rrCause').selectOption('parts-process');
   await page.locator('#rrManagerReviewer').fill('Synthetic Manager');
@@ -580,7 +586,7 @@ try{
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairSummary .repeat-review-metric')[1]?.querySelector('strong')?.textContent==='1');
   await page.locator('#repeatRepairExisting').selectOption(secondRepeatCase.caseId);
-  await page.locator('#rrManagerStage > summary').click();
+  await openReviewStage(page,'rrManagerStage');
   await page.locator('#rrCurrentTech').fill('SYN-TECH-UNRELATED');
   await page.locator('#rrClassification').selectOption('unrelated');
   await page.locator('#rrCause').selectOption('unknown');
