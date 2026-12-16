@@ -662,8 +662,9 @@ try{
    const status=document.querySelector('#rrStatus');
    const descriptor=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
    Object.defineProperty(status,'value',{configurable:true,get(){return descriptor.get.call(this);},set(next){
-    const frame=(new Error().stack||'').split('\n').find(line=>line.includes('repeat-repair-ui.js'))||'unknown';
-    window.__repeatRepairStatusAssignments.push({status:String(next),source:frame.includes('repeat-repair-ui.js')?'repeat-repair-ui.js':'unknown'});
+    const frames=(new Error().stack||'').split('\n').filter(line=>line.includes('repeat-repair-ui.js')||line.includes('app.js')).map(line=>line.trim());
+    const location=frames.find(line=>line.includes('repeat-repair-ui.js'))?.match(/repeat-repair-ui\.js:(\d+):\d+/);
+    window.__repeatRepairStatusAssignments.push({status:String(next),source:location?`repeat-repair-ui.js:${location[1]}`:'unknown',callers:frames.slice(0,4)});
     return descriptor.set.call(this,next);
    }});
    status?.addEventListener('input',()=>window.__repeatRepairStatusEvents.push('input:'+status.value),true);
