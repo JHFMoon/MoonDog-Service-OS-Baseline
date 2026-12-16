@@ -326,6 +326,59 @@
       needsCoverage:m.needsCoverage===true,lastConfirmedContact:m.lastConfirmedContact||null,partsEta:Object.hasOwn(m,'partsEta')?m.partsEta:null,
       rank,hard:rank<=3,age:Number(record.daysOpen)||0,deadline:validDate(m.reviewDate)?`${m.reviewDate}T${verifiedReviewTime}:00`:null,fingerprint:JSON.stringify(record),record};
   }
-  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn});
+  const TOMORROW_PREP_REASONS=new Set(['history-review','warranty-printout','menu','deferred-notes','presentation-plan']);
+  function tomorrowPrepSelectedDate(events,today,addDays,isValidDate){
+    const valid=value=>typeof value==='string'&&/^20\d\d-\d\d-\d\d$/.test(value)&&
+      (typeof isValidDate!=='function'||isValidDate(value));
+    const selected=(Array.isArray(events)?events:[]).filter(event=>event?.type==='daily-task'&&
+      event.details?.taskType==='tomorrow-prep'&&event.details?.action==='service-date-selected'&&
+      valid(event.details.serviceDate)).at(-1)?.details.serviceDate;
+    if(selected)return selected;
+    const next=typeof addDays==='function'?addDays(today,1):'';
+    return valid(next)?next:today;
+  }
+  function validateTomorrowPrepBatch(appointments,advisorCodes){
+    if(!Array.isArray(appointments)||appointments.length<1||appointments.length>40)
+      throw new Error('Enter 1 to 40 appointments from the issued batch.');
+    const allowed=new Set((Array.isArray(advisorCodes)?advisorCodes:[]).map(code=>String(code)));
+    const seen=new Set();
+    return appointments.map(item=>{
+      const id=String(item?.id||''),time=String(item?.time||''),advisorCode=String(item?.advisorCode||'');
+      if(!/^appt_[0-9a-f-]{36}$/i.test(id)||seen.has(id))throw new Error('Appointment IDs must be stable and unique.');
+      if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw new Error('Enter a valid appointment time.');
+      if(!allowed.has(advisorCode))throw new Error('Choose a configured advisor for every appointment.');
+      seen.add(id);
+      return{id,time,advisorCode};
+    });
+  }
+  function tomorrowPrepDay(events,serviceDate){
+    let batch=null,noPack=false;const outcomes={};
+    const matching=(Array.isArray(events)?events:[]).filter(event=>event?.type==='daily-task'&&
+      event.details?.taskType==='tomorrow-prep'&&event.details?.serviceDate===serviceDate);
+    for(const event of matching){
+      const detail=event.details||{};
+      if(detail.action==='morning-batch-confirmed'&&!batch&&!noPack){
+        try{
+          const codes=Array.isArray(detail.appointments)?detail.appointments.map(item=>String(item?.advisorCode||'')):[];
+          batch=validateTomorrowPrepBatch(detail.appointments,codes);
+        }catch(_){batch=null;}
+      }else if(detail.action==='eod-outcome-recorded'&&batch&&typeof detail.appointmentId==='string'&&
+          batch.some(item=>item.id===detail.appointmentId)&&!outcomes[detail.appointmentId]&&
+          ['complete','incomplete'].includes(detail.status)){
+        const reasons=Array.isArray(detail.reasons)?[...new Set(detail.reasons.filter(reason=>TOMORROW_PREP_REASONS.has(reason)))]:[];
+        if(detail.status==='complete'||reasons.length)outcomes[detail.appointmentId]={status:detail.status,reasons:detail.status==='incomplete'?reasons:[]};
+      }else if(detail.action==='no-pack-prepared'&&!batch&&!noPack){
+        noPack=true;
+      }
+    }
+    const reviewed=batch?batch.filter(item=>Boolean(outcomes[item.id])).length:0;
+    const incomplete=batch?batch.filter(item=>outcomes[item.id]?.status==='incomplete').length:0;
+    const outcome=noPack?{status:'no-pack-prepared',reasons:[],miss:true}:
+      !batch?{status:'not-reviewed',reasons:[],miss:false}:
+      reviewed<batch.length?{status:'not-reviewed',reasons:[],miss:false}:
+      incomplete?{status:'incomplete',reasons:[],miss:false}:{status:'complete',reasons:[],miss:false};
+    return{serviceDate,batch,outcomes,outcome,reviewed,incomplete};
+  }
+  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn,tomorrowPrepSelectedDate,tomorrowPrepDay,validateTomorrowPrepBatch});
   root.MoonDogDailyEngine=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

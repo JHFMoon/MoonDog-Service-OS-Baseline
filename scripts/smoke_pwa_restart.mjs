@@ -51,6 +51,7 @@ const profiles=[profile];
 const external=await mkdtemp(join(tmpdir(),'moondog-synthetic-external-backup-'));
 let context;
 let manualRoReady=false;
+let tomorrowPrepExpectedDate=null;
 let nativeManifestId=null;
 let nativeStartUrl=null;
 const advancedRecovery=process.env.PWA_ADVANCED_RECOVERY==='1';
@@ -497,6 +498,77 @@ try{
    'coverage state is visible on every Open RO Worklist row');
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
+  await page.getByRole('button',{name:'Home',exact:true}).click();
+  const prep=page.locator('.tomorrow-prep'),serviceDate=prep.locator('input[type=date]');
+  await prep.waitFor({state:'visible'});
+  assert.match(await prep.locator('.tomorrow-prep-heading').innerText(),/Manager only/);
+  const nextDate=new Date(monday+'T12:00:00Z');nextDate.setUTCDate(nextDate.getUTCDate()+1);
+  const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
+  await serviceDate.fill(monday);
+  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,monday);
+  const appointment=prep.locator('.tomorrow-prep-row').first();
+  await appointment.locator('input[type=time]').fill('08:15');
+  await appointment.locator('select').selectOption('101');
+  await prep.getByRole('button',{name:'Add appointment',exact:true}).click();
+  const secondAppointment=prep.locator('.tomorrow-prep-row').nth(1);
+  await secondAppointment.locator('input[type=time]').fill('09:00');
+  await secondAppointment.locator('select').selectOption('101');
+  await prep.locator('.tomorrow-prep-confirm input').check();
+  await prep.getByRole('button',{name:'Save issued batch',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('0/2 appointments reviewed'));
+  assert.match(await prep.locator('.tomorrow-prep-row').first().locator('.tomorrow-prep-local-id').innerText(),/^appt_[0-9a-f-]{36}$/i,
+   'issued appointments receive stable local IDs without customer identifiers');
+  const readPrepEvents=async()=>page.evaluate(async()=>{
+   const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let folder=await navigator.storage.getDirectory();
+   for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])folder=await folder.getDirectoryHandle(part);
+   const events=[];for await(const [name,handle] of folder.entries())if(name.startsWith('daily-')&&name.endsWith('.json')){
+    const event=JSON.parse(await(await handle.getFile()).text());if(event.details?.taskType==='tomorrow-prep')events.push(event);
+   }
+   return events.map(event=>({action:event.details.action,serviceDate:event.details.serviceDate,
+   appointments:event.details.appointments?.map(item=>({id:item.id,time:item.time,advisorCode:item.advisorCode})),
+   appointmentId:event.details.appointmentId,status:event.details.status,reasons:event.details.reasons}));
+  });
+  let prepEvents=await readPrepEvents();
+  assert.ok(prepEvents.some(event=>event.action==='service-date-selected'&&event.serviceDate===monday));
+  assert.ok(prepEvents.some(event=>event.action==='morning-batch-confirmed'&&event.appointments?.length===2&&
+   event.appointments[0].advisorCode==='101'),'the manually confirmed batch is Workspace history, independent of report aggregates');
+  await importRo(2);
+  prepEvents=await readPrepEvents();
+  assert.ok(prepEvents.some(event=>event.action==='morning-batch-confirmed'&&event.serviceDate===monday),
+   'Open RO report refresh does not replace Tomorrow Prep history');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
+  await prep.waitFor({state:'visible'});
+  const outcomeCards=prep.locator('.tomorrow-prep-outcome');
+  assert.equal(await outcomeCards.count(),2,'every morning-issued appointment has its own end-of-day outcome');
+  await outcomeCards.nth(0).getByRole('button',{name:'Save appointment incomplete',exact:true}).click();
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/^Not saved:/,
+   'an invalid incomplete outcome is not shown as saved');
+  assert.match(await outcomeCards.nth(0).locator('.tomorrow-prep-outcome-status').innerText(),/Not reviewed · unscored/,
+   'a failed validation leaves that appointment unscored');
+  await outcomeCards.nth(0).getByText('Menu',{exact:true}).locator('..').locator('input[type=checkbox]').check();
+  await outcomeCards.nth(0).getByRole('button',{name:'Save appointment incomplete',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[0]?.textContent==='Outcome: Incomplete');
+  await outcomeCards.nth(1).getByRole('button',{name:'Complete appointment',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[1]?.textContent==='Outcome: Complete');
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2\/2 appointments reviewed · 1 incomplete/);
+  assert.equal(await outcomeCards.nth(0).getByRole('button',{name:'Complete appointment',exact:true}).isDisabled(),true,
+   'a recorded appointment outcome cannot be scored a second time');
+  await serviceDate.fill(noPackDate);
+  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,noPackDate);
+  await prep.getByRole('button',{name:/No pack prepared/}).click();
+  await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('No pack prepared · one miss'));
+  assert.equal(await prep.getByRole('button',{name:/No pack prepared/}).isDisabled(),true,
+   'No pack prepared records one miss only once');
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,
+   'Tomorrow Prep fits a portrait viewport without horizontal scrolling');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
+  assert.equal(await prep.locator('input[type=date]').inputValue(),noPackDate,'explicit service date survives a page refresh');
+  assert.match(await prep.locator('.tomorrow-prep-exceptions').innerText(),/one miss/);
+  console.log(JSON.stringify({tomorrowPrep:{explicitDatePersists:true,issuedBatchReadback:true,eodReasons:true,
+   noPackSingleMiss:true,reportImportPreservesHistory:true,portraitNoHorizontalScroll:true}}));
   }else console.log(JSON.stringify({weekendWorklistCoverageDeferred:true,reason:'installed Stable predates this feature; Beta update proof follows'}));
   page.off('dialog',review);
   await assertPublishedViews(page);
@@ -547,6 +619,12 @@ try{
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
    'all coverage labels persist after app process restart');
   await page.getByRole('button',{name:'Home',exact:true}).click();
+  if(tomorrowPrepExpectedDate){
+   assert.equal(await page.locator('.tomorrow-prep-date input').inputValue(),tomorrowPrepExpectedDate,
+    'explicit Tomorrow Prep date survives Chromium process restart');
+   assert.match(await page.locator('.tomorrow-prep-exceptions').innerText(),/one miss/,
+    'No pack prepared outcome survives Chromium process restart');
+  }
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
