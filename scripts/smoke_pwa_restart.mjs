@@ -25,6 +25,10 @@ const SAPR_DAYS_TOTAL=weekdaysInRange(SAPR_PERIOD_START,SAPR_MONTH_END);
 const saprInProgress=storeToday===SAPR_PERIOD_END&&storeHour<18&&storeHour>=0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==0&&new Date(SAPR_PERIOD_END+'T00:00:00Z').getUTCDay()!==6;
 const SAPR_DAYS_WORKED=SAPR_DAYS_COMPLETED-(saprInProgress?0.5:0);
 const STORE_PACE=STORE_GROSS/SAPR_DAYS_WORKED*SAPR_DAYS_TOTAL;
+function matchesMonthPace(text,expected){
+ const match=String(text).match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+ return !!match&&Number.isFinite(expected)&&Math.abs(Number(match[1].replaceAll(',',''))-expected)<0.01;
+}
 const [base,sha]=process.argv.slice(2);
 assert.match(sha||'',/^[a-f0-9]{40}$/);
 const proofMode=process.env.PROOF_MODE||'exact-main';
@@ -51,6 +55,9 @@ const profiles=[profile];
 const external=await mkdtemp(join(tmpdir(),'moondog-synthetic-external-backup-'));
 let context;
 let manualRoReady=false;
+let tomorrowPrepExpectedDate=null;
+let expectedRestartRoCount=null;
+let expectedRestartCoverageCount=null;
 let nativeManifestId=null;
 let nativeStartUrl=null;
 const advancedRecovery=process.env.PWA_ADVANCED_RECOVERY==='1';
@@ -122,7 +129,9 @@ const readOperational=async page=>page.evaluate(async({requireManualRo,periodEnd
  for await(const [name,h] of history.entries())if(h.kind==='file'&&name.endsWith('.json')&&!name.startsWith('.moondog-txn-')){
   let event;try{event=JSON.parse(await(await h.getFile()).text());}catch(error){throw Error('History event '+name+': '+error);}if(event.type==='performance-import')imports++;
  }
- return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots[periodEnd],imports,record:state?.records?.find(row=>row.ro==='900001')||null};
+ return {store:settings.store,setup:settings.setup,snapshot:performance.snapshots[periodEnd],imports,
+  record:state?.records?.find(row=>row.ro==='900001')||null,recordCount:state?.records?.length??null,
+  coverageCount:state?.records?.filter(row=>row.management?.needsCoverage===true).length??null};
 },{requireManualRo:manualRoReady,periodEnd:SAPR_PERIOD_END});
 function assertOperational(value){
  assert.equal(value.store.name,STORE_NAME);assert.equal(value.store.code,STORE_CODE);
@@ -152,9 +161,11 @@ async function assertPublishedViews(page){
  try{
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
+   const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+   const displayed=match?Number(match[1].replaceAll(',','')):NaN;
    return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-    view.innerText.includes('Month pace: $'+pace);
-  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+    Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
  }catch(error){
   const evidence=await page.evaluate(periodEnd=>({
    performanceText:(document.querySelector('#view-performance')?.innerText||'').slice(0,800),
@@ -165,7 +176,7 @@ async function assertPublishedViews(page){
   throw error;
  }
  assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
- assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+ assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
  console.log(JSON.stringify({publishedHomeMeetingPerformance:true,cpGross:STORE_GROSS,reportedDays:SAPR_DAYS_COMPLETED,totalDays:SAPR_DAYS_TOTAL,monthPace:STORE_PACE}));
 }
 // After app launch, validate normal connection bookkeeping separately from
@@ -365,7 +376,7 @@ try{
   assert.ok(completedSetup.setup?.completedAt);assert.equal(completedSetup.setup.reopened,false);
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-  assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+  assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
  }
  if(process.env.PWA_SAPR==='1'){
   const review=async dialog=>{
@@ -497,10 +508,82 @@ try{
    'coverage state is visible on every Open RO Worklist row');
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
+  await page.getByRole('button',{name:'Home',exact:true}).click();
+  const prep=page.locator('.tomorrow-prep'),serviceDate=prep.locator('input[type=date]');
+  await prep.waitFor({state:'visible'});
+  assert.match(await prep.locator('.tomorrow-prep-heading').innerText(),/Manager only/i);
+  const nextDate=new Date(monday+'T12:00:00Z');nextDate.setUTCDate(nextDate.getUTCDate()+1);
+  const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
+  await serviceDate.fill(monday);
+  await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');return input?.value===date&&!input.disabled;},monday);
+  const appointment=prep.locator('.tomorrow-prep-row').first();
+  await appointment.locator('input[type=time]').fill('08:15');
+  await appointment.locator('select').selectOption('101');
+  await prep.getByRole('button',{name:'Add appointment',exact:true}).click();
+  const secondAppointment=prep.locator('.tomorrow-prep-row').nth(1);
+  await secondAppointment.locator('input[type=time]').fill('09:00');
+  await secondAppointment.locator('select').selectOption('101');
+  await prep.locator('.tomorrow-prep-confirm input').check();
+  await prep.getByRole('button',{name:'Save issued batch',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('0/2 appointments reviewed'));
+  assert.match(await prep.locator('.tomorrow-prep-row').first().locator('.tomorrow-prep-local-id').innerText(),/^appt_[0-9a-f-]{36}$/i,
+   'issued appointments receive stable local IDs without customer identifiers');
+  const readPrepEvents=async()=>page.evaluate(async()=>{
+   const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let folder=await navigator.storage.getDirectory();
+   for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])folder=await folder.getDirectoryHandle(part);
+   const events=[];for await(const [name,handle] of folder.entries())if(name.startsWith('daily-')&&name.endsWith('.json')){
+    const event=JSON.parse(await(await handle.getFile()).text());if(event.details?.taskType==='tomorrow-prep')events.push(event);
+   }
+   return events.map(event=>({action:event.details.action,serviceDate:event.details.serviceDate,
+   appointments:event.details.appointments?.map(item=>({id:item.id,time:item.time,advisorCode:item.advisorCode})),
+   appointmentId:event.details.appointmentId,status:event.details.status,reasons:event.details.reasons}));
+  });
+  let prepEvents=await readPrepEvents();
+  assert.ok(prepEvents.some(event=>event.action==='service-date-selected'&&event.serviceDate===monday));
+  assert.ok(prepEvents.some(event=>event.action==='morning-batch-confirmed'&&event.appointments?.length===2&&
+   event.appointments[0].advisorCode==='101'),'the manually confirmed batch is Workspace history, independent of report aggregates');
+  await importRo(2);
+  prepEvents=await readPrepEvents();
+  assert.ok(prepEvents.some(event=>event.action==='morning-batch-confirmed'&&event.serviceDate===monday),
+   'Open RO report refresh does not replace Tomorrow Prep history');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
+  await prep.waitFor({state:'visible'});
+  const outcomeCards=prep.locator('.tomorrow-prep-outcome');
+  assert.equal(await outcomeCards.count(),2,'every morning-issued appointment has its own end-of-day outcome');
+  await outcomeCards.nth(0).getByRole('button',{name:'Save appointment incomplete',exact:true}).click();
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/^Not saved:/,
+   'an invalid incomplete outcome is not shown as saved');
+  assert.match(await outcomeCards.nth(0).locator('.tomorrow-prep-outcome-status').innerText(),/Not reviewed · unscored/,
+   'a failed validation leaves that appointment unscored');
+  await outcomeCards.nth(0).locator('input[type=checkbox][value=menu]').check();
+  await outcomeCards.nth(0).getByRole('button',{name:'Save appointment incomplete',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[0]?.textContent==='Outcome: Incomplete');
+  await outcomeCards.nth(1).getByRole('button',{name:'Complete appointment',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[1]?.textContent==='Outcome: Complete');
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2\/2 appointments reviewed · 1 incomplete/);
+  assert.equal(await outcomeCards.nth(0).getByRole('button',{name:'Complete appointment',exact:true}).isDisabled(),true,
+   'a recorded appointment outcome cannot be scored a second time');
+  await serviceDate.fill(noPackDate);
+  await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');const noPack=[...document.querySelectorAll('.tomorrow-prep button')].find(button=>button.textContent.includes('No pack prepared'));return input?.value===date&&!input.disabled&&noPack&&!noPack.disabled;},noPackDate);
+  await prep.getByRole('button',{name:/No pack prepared/}).click();
+  await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('No pack prepared · one miss'));
+  assert.equal(await prep.getByRole('button',{name:/No pack prepared/}).isDisabled(),true,
+   'No pack prepared records one miss only once');
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,
+   'Tomorrow Prep fits a portrait viewport without horizontal scrolling');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
+  assert.equal(await prep.locator('input[type=date]').inputValue(),noPackDate,'explicit service date survives a page refresh');
+  assert.match(await prep.locator('.tomorrow-prep-exceptions').innerText(),/one miss/);
+  console.log(JSON.stringify({tomorrowPrep:{explicitDatePersists:true,issuedBatchReadback:true,eodReasons:true,
+   noPackSingleMiss:true,reportImportPreservesHistory:true,portraitNoHorizontalScroll:true}}));
   }else console.log(JSON.stringify({weekendWorklistCoverageDeferred:true,reason:'installed Stable predates this feature; Beta update proof follows'}));
   page.off('dialog',review);
   await assertPublishedViews(page);
  }
+ if(process.env.PWA_SAPR==='1')await waitForDurableMeetingBaseline(page);
  if(fullJourney){
   const preserved=await settledSnapshot(page);
   const otherTab=await context.newPage();await otherTab.goto(appUrl);
@@ -511,9 +594,11 @@ try{
   await otherTab.close();
   console.log(JSON.stringify({multiTabRefused:true,workspaceUnchanged:true}));
  }
- if(process.env.PWA_SAPR==='1')await waitForDurableMeetingBaseline(page);
  before=await settledSnapshot(page);
- if(process.env.PWA_SAPR==='1')assertOperational(await readOperational(page));
+ if(process.env.PWA_SAPR==='1'){
+  const operational=await readOperational(page);assertOperational(operational);
+  expectedRestartRoCount=operational.recordCount;expectedRestartCoverageCount=operational.coverageCount;
+ }
  await context.close();context=null; // Actual Chromium process termination, same disk profile.
  context=await launch();await context.setOffline(true);
  const restartControl=await context.newPage();
@@ -542,19 +627,28 @@ try{
  if(process.env.PWA_SAPR==='1'){
   await page.locator('nav[aria-label="Main navigation"] [data-view="open-ro"]').click();
   await page.locator('#clearFilters').click();
-  await page.locator('#roTable tr[data-id]').first().waitFor({state:'visible',timeout:30000});
-  assert.equal(await page.locator('#roTable tr[data-id]').count(),7,'all seven Worklist rows return after app process restart');
-  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
-   'all coverage labels persist after app process restart');
+  const expectedRows=expectedRestartRoCount??7,expectedCoverage=expectedRestartCoverageCount??expectedRows;
+  await page.waitForFunction(count=>document.querySelectorAll('#roTable tr[data-id]').length===count,expectedRows,{timeout:30000});
+  assert.equal(await page.locator('#roTable tr[data-id]').count(),expectedRows,'all rows from the final verified source return after app process restart');
+  assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),expectedCoverage,
+   'all durable coverage labels return after app process restart');
   await page.getByRole('button',{name:'Home',exact:true}).click();
+  if(tomorrowPrepExpectedDate){
+   assert.equal(await page.locator('.tomorrow-prep-date input').inputValue(),tomorrowPrepExpectedDate,
+    'explicit Tomorrow Prep date survives Chromium process restart');
+   assert.match(await page.locator('.tomorrow-prep-exceptions').innerText(),/one miss/,
+    'No pack prepared outcome survives Chromium process restart');
+  }
   await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
   await page.waitForFunction(({gross,pace})=>{
    const view=document.querySelector('#view-performance.active');
+   const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+   const displayed=match?Number(match[1].replaceAll(',','')):NaN;
    return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-    view.innerText.includes('Month pace: $'+pace);
-  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+    Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+  },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
   assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-  assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+  assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
   await settledSnapshot(page);assertOperational(await readOperational(page));
   await assertPublishedViews(page);
   console.log(JSON.stringify({saprRestart:true,cpGross:STORE_GROSS,monthPace:STORE_PACE,guidedSetup:true}));
@@ -703,11 +797,13 @@ try{
    await page.getByRole('button',{name:'Advisor Performance',exact:true}).click();
    await page.waitForFunction(({gross,pace})=>{
     const view=document.querySelector('#view-performance.active');
+     const match=view?.innerText.match(/Month pace:\s*\$([\d,]+(?:\.\d+)?)/);
+     const displayed=match?Number(match[1].replaceAll(',','')):NaN;
     return !!view&&view.innerText.includes('Current MTD: $'+gross)&&
-     view.innerText.includes('Month pace: $'+pace);
-   },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE.toLocaleString('en-US')},{timeout:15000});
+      Number.isFinite(displayed)&&Math.abs(displayed-pace)<0.01;
+    },{gross:STORE_GROSS.toLocaleString('en-US'),pace:STORE_PACE},{timeout:15000});
    assert.ok((await page.locator('#view-performance').innerText()).includes('Current MTD: $'+STORE_GROSS.toLocaleString('en-US')));
-   assert.ok((await page.locator('#view-performance').innerText()).includes('Month pace: $'+STORE_PACE.toLocaleString('en-US')));
+   assert.ok(matchesMonthPace(await page.locator('#view-performance').innerText(),STORE_PACE));
   }
   await assertPublishedViews(page);
   console.log(JSON.stringify({storageLossRecovery:true,externalBackup:true,separateReceipt:true,missingBackupRefused:true,tamperedReceiptRefused:true,tamperedBackupRefused:true,wrongStoreReceiptRefused:true,restoredFiles:expectedFiles.length}));

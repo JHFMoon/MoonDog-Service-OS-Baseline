@@ -1089,6 +1089,144 @@
     host.append(section);
   }
 
+  const TOMORROW_PREP_TYPE='tomorrow-prep';
+  const TOMORROW_PREP_REASONS=Object.freeze([
+    ['history-review','History review'],['warranty-printout','Warranty printout'],
+    ['menu','Menu'],['deferred-notes','Applicable deferred notes'],['presentation-plan','Presentation plan']
+  ]);
+  const validServiceDate=value=>typeof value==='string'&&globalThis.MoonDogFreshness?.validDateKey?.(value)===true;
+  function tomorrowPrepEvents(){return state.history.filter(event=>event?.type==='daily-task'&&event.details?.taskType===TOMORROW_PREP_TYPE);}
+  function tomorrowPrepNextAction(day){
+    if(!day.batch)return'Enter and confirm the morning-issued appointment batch.';
+    if(day.outcome.status==='not-reviewed'&&day.reviewed<day.batch.length)return'Complete the end-of-day review for each remaining appointment.';
+    if(day.outcome.status==='incomplete')return'Resolve the recorded exceptions.';
+    if(day.outcome.status==='no-pack-prepared')return'No pack was prepared for this service day.';
+    return'No further action recorded.';
+  }
+  async function recordTomorrowPrep(details){
+    const root=model.root;
+    if(!root||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==root)
+      throw Error('Connect the intended Workspace before saving Tomorrow Prep.');
+    const event=await api.event({taskType:TOMORROW_PREP_TYPE,...details});
+    if(model.root!==root||model.workspaceConnectionCommittedRoot!==root)
+      throw Error('Workspace changed while saving. Reconnect and verify the selected Workspace before continuing.');
+    state.history.push(event);state.events.push(event);
+    return event;
+  }
+  function renderTomorrowPrep(host){
+    const section=document.createElement('section');section.className='tomorrow-prep';
+    section.setAttribute('aria-label','Tomorrow Prep manager record');
+    const heading=document.createElement('div');heading.className='tomorrow-prep-heading';
+    const title=document.createElement('div'),eyebrow=document.createElement('p'),h=document.createElement('h2'),badge=document.createElement('span');
+    eyebrow.className='eyebrow';eyebrow.textContent='Manager only · Morning-issued batch';
+    h.textContent='Tomorrow Prep';badge.className='badge muted';badge.textContent='Workspace history';
+    title.append(eyebrow,h);heading.append(title,badge);section.append(heading);
+    const events=tomorrowPrepEvents(),selectedDate=engine.tomorrowPrepSelectedDate(events,today(),
+      (date,days)=>globalThis.MoonDogFreshness.addDays(date,days),validServiceDate),
+      day=engine.tomorrowPrepDay(events,selectedDate),advisors=api.advisors();
+    const dateLabel=document.createElement('label');dateLabel.className='tomorrow-prep-date';dateLabel.append(document.createTextNode('Selected service date'));
+    const date=document.createElement('input');date.type='date';date.value=selectedDate;date.required=true;date.setAttribute('aria-label','Selected service date');dateLabel.append(date);section.append(dateLabel);
+    const next=document.createElement('p');next.className='tomorrow-prep-next';next.innerHTML='<strong>Next action</strong> '+esc(tomorrowPrepNextAction(day));section.append(next);
+    const exceptions=document.createElement('p');exceptions.className='tomorrow-prep-exceptions';
+    if(day.outcome.status==='incomplete')exceptions.textContent='Exceptions: '+day.incomplete+' appointment'+(day.incomplete===1?'':'s')+' incomplete; see each appointment outcome.';
+    else if(day.outcome.status==='no-pack-prepared')exceptions.textContent='Exception: No pack prepared · one miss recorded.';
+    else if(day.outcome.status==='complete')exceptions.textContent='Exceptions: none recorded.';
+    else if(day.batch?.length&&day.reviewed)exceptions.textContent='Exceptions: remaining appointment outcomes are not recorded; each remains unscored.';
+    else exceptions.textContent='Exceptions: end-of-day review not recorded; outcome remains unscored.';
+    section.append(exceptions);
+    const status=document.createElement('p');status.className='tomorrow-prep-status';
+    status.textContent=day.batch?`End of day: ${day.reviewed}/${day.batch.length} appointments reviewed · ${day.incomplete} incomplete`:
+      'End of day: '+({ 'not-reviewed':'Not reviewed · unscored','no-pack-prepared':'No pack prepared · one miss'}[day.outcome.status]||'Not reviewed · unscored');
+    section.append(status);
+    if(!model.root||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==model.root){
+      const disconnected=document.createElement('p');disconnected.className='tomorrow-prep-hint';disconnected.textContent='Connect the intended Workspace to enter or review a pack.';section.append(disconnected);host.append(section);return;
+    }
+    date.addEventListener('change',()=>{
+      const value=date.value;
+      if(!validServiceDate(value)){date.value=selectedDate;return;}
+      if(value===selectedDate)return;
+      date.disabled=true;
+      void recordTomorrowPrep({action:'service-date-selected',serviceDate:value}).then(()=>renderHome())
+        .catch(error=>{date.disabled=false;date.value=selectedDate;status.textContent='Not saved: '+(error?.message||'Workspace write failed.');});
+    });
+    const batchTitle=document.createElement('h3');batchTitle.textContent='Morning-issued appointments';section.append(batchTitle);
+    const batchNote=document.createElement('p');batchNote.className='tomorrow-prep-hint';
+    batchNote.textContent='Enter only the batch issued this morning. Use local IDs and advisor assignment; customer names and external report aggregates are not used.';section.append(batchNote);
+    const rows=document.createElement('div');rows.className='tomorrow-prep-rows';section.append(rows);
+    const batchLocked=Boolean(day.batch)||day.outcome.status!=='not-reviewed';
+    const addAppointmentRow=(item={id:'appt_'+crypto.randomUUID(),time:'',advisorCode:''})=>{
+      const row=document.createElement('div');row.className='tomorrow-prep-row';row.dataset.localId=item.id;
+      const idLabel=document.createElement('span');idLabel.className='tomorrow-prep-local-id';idLabel.textContent=item.id;
+      const time=document.createElement('input');time.type='time';time.value=item.time||'';time.required=true;time.setAttribute('aria-label','Appointment time');
+      const advisor=document.createElement('select');advisor.required=true;advisor.setAttribute('aria-label','Assigned advisor');
+      const choose=document.createElement('option');choose.value='';choose.textContent='Choose advisor';advisor.append(choose);
+      advisors.forEach(person=>{const option=document.createElement('option');option.value=String(person.number);option.textContent=String(person.name||person.number);advisor.append(option);});
+      advisor.value=String(item.advisorCode||'');
+      const remove=button('Remove',()=>row.remove(),'link-button');remove.setAttribute('aria-label','Remove appointment '+item.id);
+      if(batchLocked){time.disabled=true;advisor.disabled=true;remove.hidden=true;}
+      row.append(idLabel,time,advisor,remove);rows.append(row);
+    };
+    (day.batch||[]).forEach(addAppointmentRow);
+    if(!batchLocked)addAppointmentRow();
+    const batchActions=document.createElement('div');batchActions.className='tomorrow-prep-actions';
+    const add=button('Add appointment',()=>{if(rows.children.length<40)addAppointmentRow();},'secondary');
+    const confirmLabel=document.createElement('label');confirmLabel.className='tomorrow-prep-confirm';
+    const confirm=document.createElement('input');confirm.type='checkbox';confirmLabel.append(confirm,document.createTextNode(' I confirm this is the batch issued this morning.'));
+    const saveBatch=button('Save issued batch',()=>{},'primary');
+    if(batchLocked){add.hidden=true;confirmLabel.hidden=true;saveBatch.hidden=true;}
+    if(day.outcome.status==='no-pack-prepared'){
+      const closed=document.createElement('p');closed.className='tomorrow-prep-hint';closed.textContent='This date is closed: a pack was not prepared, and late appointments are not added here.';section.append(closed);
+      rows.replaceChildren();batchActions.hidden=true;
+    }
+    batchActions.append(add,confirmLabel,saveBatch);section.append(batchActions);
+    saveBatch.addEventListener('click',()=>{
+      let appointments;
+      try{appointments=engine.validateTomorrowPrepBatch([...rows.children].map(row=>({id:row.dataset.localId,
+        time:row.querySelector('input[type=time]').value,advisorCode:row.querySelector('select').value})),advisors.map(person=>String(person.number)));}
+      catch(error){status.textContent='Not saved: '+error.message;return;}
+      if(!confirm.checked){status.textContent='Not saved: confirm this is the batch issued this morning.';return;}
+      saveBatch.disabled=true;
+      void recordTomorrowPrep({action:'morning-batch-confirmed',serviceDate:selectedDate,appointments}).then(()=>renderHome())
+        .catch(error=>{saveBatch.disabled=false;status.textContent='Not saved: '+(error?.message||'Workspace write failed.');});
+    });
+    const outcomeTitle=document.createElement('h3');outcomeTitle.textContent='End-of-day outcomes · per appointment';section.append(outcomeTitle);
+    const appointmentOutcomes=document.createElement('div');appointmentOutcomes.className='tomorrow-prep-outcomes';section.append(appointmentOutcomes);
+    for(const appointment of day.batch||[]){
+      const recorded=day.outcomes[appointment.id],card=document.createElement('article');card.className='tomorrow-prep-outcome';card.dataset.appointmentId=appointment.id;
+      const appointmentHeading=document.createElement('strong');appointmentHeading.textContent=`${appointment.id} · ${appointment.time} · advisor ${appointment.advisorCode}`;card.append(appointmentHeading);
+      const appointmentStatus=document.createElement('p');appointmentStatus.className='tomorrow-prep-outcome-status';
+      appointmentStatus.textContent=recorded?`Outcome: ${recorded.status==='complete'?'Complete':'Incomplete'}`:'Outcome: Not reviewed · unscored';card.append(appointmentStatus);
+      const outcomeReasons=document.createElement('div');outcomeReasons.className='tomorrow-prep-reasons';const reasonInputs=[];
+      TOMORROW_PREP_REASONS.forEach(([key,label])=>{
+        const wrapper=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=key;input.checked=recorded?.reasons.includes(key)||false;reasonInputs.push(input);wrapper.append(input,document.createTextNode(' '+label));outcomeReasons.append(wrapper);
+        input.disabled=Boolean(recorded);
+      });
+      card.append(outcomeReasons);
+      const outcomeActions=document.createElement('div');outcomeActions.className='tomorrow-prep-actions';
+      const complete=button('Complete appointment',()=>saveOutcome(appointment.id,'complete',[]),'secondary');
+      const incomplete=button('Save appointment incomplete',()=>saveOutcome(appointment.id,'incomplete',reasonInputs.filter(input=>input.checked).map(input=>input.value)),'secondary');
+      complete.disabled=Boolean(recorded);incomplete.disabled=Boolean(recorded);outcomeActions.append(complete,incomplete);card.append(outcomeActions);appointmentOutcomes.append(card);
+    }
+    const noPack=button('No pack prepared · record one miss',()=>{
+      if(day.batch){status.textContent='Not saved: a confirmed batch exists for this service date.';return;}
+      noPack.disabled=true;
+      void recordTomorrowPrep({action:'no-pack-prepared',serviceDate:selectedDate}).then(()=>renderHome())
+        .catch(error=>{noPack.disabled=false;status.textContent='Not saved: '+(error?.message||'Workspace write failed.');});
+    },'danger');
+    function saveOutcome(appointmentId,result,reasons){
+      if(day.outcomes[appointmentId]){status.textContent='Not saved: an end-of-day outcome is already recorded for this appointment.';return;}
+      if(!day.batch){status.textContent='Not saved: confirm the morning-issued batch before recording this outcome. Use No pack prepared if no batch was issued.';return;}
+      if(result==='incomplete'&&!reasons.length){status.textContent='Not saved: select at least one missing part for an incomplete outcome.';return;}
+      const card=[...appointmentOutcomes.children].find(item=>item.dataset.appointmentId===appointmentId),buttons=card?.querySelectorAll('button')||[];
+      buttons.forEach(item=>item.disabled=true);
+      void recordTomorrowPrep({action:'eod-outcome-recorded',serviceDate:selectedDate,appointmentId,status:result,reasons}).then(()=>renderHome())
+        .catch(error=>{buttons.forEach(item=>item.disabled=false);status.textContent='Not saved: '+(error?.message||'Workspace write failed.');});
+    }
+    noPack.disabled=Boolean(day.batch)||day.outcome.status==='no-pack-prepared';
+    const noPackActions=document.createElement('div');noPackActions.className='tomorrow-prep-actions';noPackActions.append(noPack);section.append(noPackActions);
+    host.append(section);
+  }
+
   function renderHome(prioritizedTop=null){
     if(typeof model!=='undefined'&&model.workspaceConnectionCommittedRoot&&model.root&&model.workspaceConnectionCommittedRoot!==model.root){
       const host=$('dailyTask');
@@ -1106,6 +1244,7 @@
         state.current=leading;
     }
     const host=$('dailyTask');host.replaceChildren();
+    if(typeof renderTomorrowPrep==='function')renderTomorrowPrep(host);
     if(model.root){renderRefreshStrip(host);renderManagerPulse(host);}
     const skipped=skippedAdvisorsToday();
     if(skipped.size){

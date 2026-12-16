@@ -53,15 +53,16 @@ test('published Beta performance readiness requires visible correct gross and pa
  const predicate=vm.runInNewContext('({gross,pace})=>{'+block+'}',{
   document:{querySelector(query){assert.equal(query,'#view-performance.active');return active?{innerText:rendered}:null;}}
  });
- const expected={gross:'500',pace:'1,375'};
+ const expected={gross:'500',pace:1375};
  assert.equal(predicate(expected),false,'Initial unrendered panel must not count as verified');
  rendered='No report loaded';assert.equal(predicate(expected),false,'An unhydrated panel must fail');
  rendered='Current MTD: $500';assert.equal(predicate(expected),false,'Gross alone is not enough');
- rendered+=' Month pace: $1,375';assert.equal(predicate(expected),true,'Correct gross and pace prove settled display');
- assert.equal(predicate({gross:'0',pace:'0'}),false,'Do not reinterpret unknown or another store as zero');
+ rendered+=' Month pace: $1,375.00';assert.equal(predicate(expected),true,'Correct numeric gross and pace prove settled display across equivalent currency formatting');
+ assert.equal(predicate({gross:'500',pace:1375.02}),false,'A meaningful pace discrepancy must remain visible to the proof');
+ assert.equal(predicate({gross:'0',pace:0}),false,'Do not reinterpret another store as zero');
  rendered='Current MTD: $0 Month pace: $0';
- assert.equal(predicate({gross:'0',pace:'0'}),true,'Explicit verified zero must remain valid');
- active=false;assert.equal(predicate({gross:'0',pace:'0'}),false,'Hidden view is never ready');
+ assert.equal(predicate({gross:'0',pace:0}),true,'Explicit verified zero must remain valid');
+ active=false;assert.equal(predicate({gross:'0',pace:0}),false,'Hidden view is never ready');
  assert.match(source.slice(begin,end+120),/timeout:15000/,'The render readiness wait must be bounded');
  assert.match(source,/publishedPerformanceReadinessFailure:true/,'Timeouts must record safe public UI diagnostics');
 });
