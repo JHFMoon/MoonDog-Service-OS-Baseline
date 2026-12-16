@@ -214,3 +214,26 @@ test("dashboard binds draft saves to the connected Workspace and durable state w
   assert.match(css, /@media\(max-width:560px\)/, "the intake collapses to a single-column portrait layout");
   assert.doesNotMatch(ui, /\bfetch\s*\(|XMLHttpRequest|sendBeacon/, "the review UI has no outbound transport");
 });
+
+test("Repeat Repair runtime stays inside the updater-authorized file catalog", () => {
+  const catalog = JSON.parse(app.match(/const HANDOFF_RUNTIME_PATHS=(\[[^;]+\]);/s)[1]);
+  const engine = fs.readFileSync(path.join(__dirname, "..", "assets", "daily-engine.js"), "utf8");
+  const dailyOps = fs.readFileSync(path.join(__dirname, "..", "assets", "daily-ops.js"), "utf8");
+  const dailyOpsCss = fs.readFileSync(path.join(__dirname, "..", "assets", "daily-ops.css"), "utf8");
+  const reviewSource = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-review.js"), "utf8").trim();
+  const uiSource = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-ui.js"), "utf8").trim();
+  const cssSource = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-review.css"), "utf8").trim();
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const repairCatalog = fs.readFileSync(path.join(__dirname, "..", "repair-moondog.html"), "utf8");
+  for (const newPath of ["assets/repeat-repair-review.js", "assets/repeat-repair-ui.js", "assets/repeat-repair-review.css"]) {
+    assert.equal(catalog.includes(newPath), false, `${newPath} must not become a new updater path`);
+    assert.equal(html.includes(`<script src="${newPath}">`), false);
+    assert.equal(html.includes(`<link rel="stylesheet" href="${newPath}">`), false);
+    assert.equal(repairCatalog.includes(`"${newPath}"`), false);
+  }
+  assert.ok(catalog.includes("assets/daily-engine.js") && catalog.includes("assets/daily-ops.js") &&
+    catalog.includes("assets/daily-ops.css"), "the existing approved runtime files carry the feature");
+  assert.ok(engine.includes(reviewSource), "review service source is mirrored into the approved runtime engine");
+  assert.ok(dailyOps.includes(uiSource), "review UI source is mirrored into the approved runtime UI");
+  assert.ok(dailyOpsCss.includes(cssSource), "review styles are mirrored into the approved runtime stylesheet");
+});
