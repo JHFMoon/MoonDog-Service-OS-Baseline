@@ -594,7 +594,8 @@ try{
   }),firstRepeatCase.caseId);
   console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
   await page.locator('#repeatRepairForm button[type=submit]').click();
-  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent==='Review saved and verified in this Workspace.');
+  await page.waitForFunction(caseId=>globalThis.__moondogDaily.repeatRepairDrafts()
+   .find(record=>record.caseId===caseId)?.status==='awaiting-action',firstRepeatCase.caseId);
   const managerReviewReadback=await page.evaluate(caseId=>{
    const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
    return {status:record?.status||'missing',classification:record?.manager?.classification||'missing',
@@ -618,7 +619,8 @@ try{
   await page.locator('#rrClosedDate').fill(repeatReviewDate);
   await page.locator('#rrStatus').selectOption('closed');
   await page.locator('#repeatRepairForm button[type=submit]').click();
-  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent==='Review saved and verified in this Workspace.');
+  await page.waitForFunction(caseId=>globalThis.__moondogDaily.repeatRepairDrafts()
+   .find(record=>record.caseId===caseId)?.status==='closed',secondRepeatCase.caseId);
   await page.waitForFunction(()=>[...document.querySelectorAll('#repeatRepairSummary li')].some(item=>item.textContent==='Unknown / pending: 1'));
   const repeatSummary=await page.locator('#repeatRepairSummary').innerText();
   assert.match(repeatSummary,/Confirmed repeat cases\s+1/);
