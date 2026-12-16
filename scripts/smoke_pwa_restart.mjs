@@ -402,14 +402,14 @@ try{
    },{name:STORE_NAME,code:STORE_CODE,revision,openDate:SAPR_PERIOD_END});
    const name='synthetic-open-ro-'+revision+'.xlsx';
    await page.locator('#dailyTools input[type=file]').setInputFiles({name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(data)});
-   await waitForAsyncCondition(page,async name=>{
+   await waitForAsyncCondition(page,async name=>navigator.locks.request('moondog-workspace-write-v1',{mode:'shared'},async()=>{
     const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
     let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
     let state;
     try{state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());}
     catch(error){if(error.name==='NotFoundError')return false;throw error;}
     return state.source?.fileName===name&&state.records?.some(row=>row.ro==='900001');
-   },name,{timeout:60000});
+   }),name,{timeout:60000});
    await settledSnapshot(page);
   }
   await importRo(0);
@@ -477,12 +477,12 @@ try{
   },{storeName:STORE_NAME,storeCode:STORE_CODE,openDate:SAPR_PERIOD_END});
   const weekendFile='synthetic-open-ro-weekend.xlsx';
   await page.locator('#dailyTools input[type=file]').setInputFiles({name:weekendFile,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(weekendWorkbook)});
-  await waitForAsyncCondition(page,async name=>{
+  await waitForAsyncCondition(page,async name=>navigator.locks.request('moondog-workspace-write-v1',{mode:'shared'},async()=>{
    const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
    let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
    const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
    return state.source?.fileName===name&&state.records?.length===7;
-  },weekendFile,{timeout:60000});
+  }),weekendFile,{timeout:60000});
   await page.getByRole('button',{name:'Open RO Control',exact:true}).click();
   await page.locator('#clearFilters').click();
   const worklistRows=page.locator('#roTable tr[data-id]');
@@ -501,12 +501,12 @@ try{
    await page.locator('#saveRecordClose').click();
    await page.locator('#editDialog').waitFor({state:'hidden'});
   }
-  const coverageReadback=await page.evaluate(async()=>{
+  const coverageReadback=await page.evaluate(async()=>navigator.locks.request('moondog-workspace-write-v1',{mode:'shared'},async()=>{
    const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
    let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
    const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
    return {count:state.records.length,needsCoverage:state.records.filter(row=>row.management?.needsCoverage===true).length,reviewDates:state.records.map(row=>row.management?.reviewDate)};
-  });
+  }));
   assert.equal(coverageReadback.count,7);assert.equal(coverageReadback.needsCoverage,7);
   assert.ok(coverageReadback.reviewDates.every(date=>date===monday),'all Monday promises remain saved across the full Worklist');
   assert.equal(await page.locator('#roTable').getByText('Needs coverage',{exact:true}).count(),7,
