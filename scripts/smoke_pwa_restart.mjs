@@ -552,7 +552,7 @@ try{
    'an invalid incomplete outcome is not shown as saved');
   assert.match(await outcomeCards.nth(0).locator('.tomorrow-prep-outcome-status').innerText(),/Not reviewed · unscored/,
    'a failed validation leaves that appointment unscored');
-  await outcomeCards.nth(0).getByText('Menu',{exact:true}).locator('..').locator('input[type=checkbox]').check();
+  await outcomeCards.nth(0).locator('input[type=checkbox][value=menu]').check();
   await outcomeCards.nth(0).getByRole('button',{name:'Save appointment incomplete',exact:true}).click();
   await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[0]?.textContent==='Outcome: Incomplete');
   await outcomeCards.nth(1).getByRole('button',{name:'Complete appointment',exact:true}).click();
