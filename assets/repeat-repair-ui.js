@@ -3,7 +3,7 @@
 
   const api = globalThis.__moondogDaily;
   const service = globalThis.MoonDogRepeatRepairReview;
-  const form = document.getElementById("repeatRepairForm");
+  const form = typeof document === "undefined" ? null : document.getElementById("repeatRepairForm");
   if (!api || !service || !form) return;
   const $ = id => document.getElementById(id);
   const controls = [
