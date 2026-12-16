@@ -17,6 +17,7 @@
   ];
   let currentId = "";
   let openRoSource = null;
+  let formRevision = 0;
   const value = id => $(id).value;
   const setValue = (id, data, field, fallback = "") => { $(id).value = data?.[field] ?? fallback; };
   const text = value => String(value ?? "").trim();
@@ -197,17 +198,20 @@
   async function save(draftOnly) {
     if (!form.reportValidity()) return;
     if (!api.model.root) { setStatus("Connect the store Workspace before saving.", "error"); return; }
+    const revisionAtSave = formRevision;
+    const caseIdAtSave = currentId;
     const input = readCase();
     try {
       const result = draftOnly ? await api.saveRepeatRepairDraft(input) : await api.saveRepeatRepairCase(input);
-      currentId = result.record.caseId;
+      const formUnchanged = formRevision === revisionAtSave && currentId === caseIdAtSave;
+      if (formUnchanged) currentId = result.record.caseId;
       setStatus(result.historyLogged === false
         ? "Saved and verified in this Workspace, but the local activity log did not update."
         : draftOnly ? "Draft saved and verified in this Workspace." : "Review saved and verified in this Workspace.",
       result.historyLogged === false ? "error" : "success");
       renderCases(); renderSummary();
       const saved = api.repeatRepairDrafts().find(item => item.caseId === currentId);
-      if (saved) setCase(saved);
+      if (formUnchanged && saved) setCase(saved);
     } catch (error) {
       setStatus(error?.message || "The local save could not be verified. Your entered fields remain on screen.", "error");
     }
@@ -249,6 +253,8 @@
     if (["pending", "further-diagnosis"].includes(value("rrClassification")) && value("rrStatus") === "closed")
       $("rrStatus").value = "awaiting-manager";
   });
+  form.addEventListener("input", () => { formRevision += 1; }, true);
+  form.addEventListener("change", () => { formRevision += 1; }, true);
   render();
   globalThis.MoonDogRepeatRepairUI = Object.freeze({ render });
 })();
