@@ -584,6 +584,18 @@ try{
   await page.locator('#rrFollowUpDue').fill(monday);
   await page.locator('#rrStatus').selectOption('awaiting-action');
   await page.locator('#repeatRepairForm button[type=submit]').click();
+  const managerReviewReadback=await page.evaluate(caseId=>{
+   const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
+   return {status:record?.status||'missing',classification:record?.manager?.classification||'missing',
+    reviewerRecorded:Boolean(record?.manager?.reviewer),reviewDateRecorded:Boolean(record?.manager?.reviewedAt),
+    confirmedCount:globalThis.__moondogDaily.repeatRepairSummary().confirmedRepeatCases};
+  },firstRepeatCase.caseId);
+  console.log(JSON.stringify({repeatRepairManagerReviewReadback:managerReviewReadback}));
+  assert.equal(managerReviewReadback.status,'awaiting-action','manager workflow stage is durably saved');
+  assert.equal(managerReviewReadback.classification,'confirmed-repeat','manager classification is durably saved');
+  assert.equal(managerReviewReadback.reviewerRecorded,true,'manager reviewer attribution is durable');
+  assert.equal(managerReviewReadback.reviewDateRecorded,true,'manager review date attribution is durable');
+  assert.equal(managerReviewReadback.confirmedCount,1,'confirmed case appears in the store-scoped manager summary');
   await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairSummary .repeat-review-metric')[1]?.querySelector('strong')?.textContent==='1');
   await page.locator('#repeatRepairExisting').selectOption(secondRepeatCase.caseId);
   await openReviewStage(page,'rrManagerStage');
