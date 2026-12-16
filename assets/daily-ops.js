@@ -425,7 +425,7 @@
   const $=id=>document.getElementById(id), model=api.model;
   const state={current:null,events:[],loadedRoot:null,loading:false,busy:false,editing:false,launched:null,searchToken:0,searchResults:[],history:[],error:'',pending:false,selectedPhase:'',mobile:{timer:null,busy:false,pending:false,workspaceEpoch:0,status:'',folder:'',updatedAt:''}};
   const names={performance:'SAPR','open-ro':'Open RO',appointments:'Appointments / pre-RO','next-appointments':'Next Appointments',vir:'VIR','menu-sales':'Menu Sales',csi:'CSI',sor:'SOR','appointment-activity':'Appointment Activity',efficiency:'Efficiency','media-asr':'Media ASR — Advisor','media-asr-tech':'Media ASR — Technician','open-ro-summary':'Aggregate WIP','ro-update':'Returned supervisor workbook'};
-  const toolNames={home:'Home','assign-next':'Assign Next','open-ro':'Open RO Control',performance:'Advisor Performance',meeting:'Advisor Meeting',tools:'Tools',overview:'Store overview',arrivals:"Today's Arrivals",imports:'Supervisor workbook and detailed imports',settings:'Change how Service Operations Dashboard works',setup:'Reports and setup'};
+  const toolNames={home:'Home','assign-next':'Assign Next','open-ro':'Open RO Control','repeat-repair':'Repeat Repair Review',performance:'Advisor Performance',meeting:'Advisor Meeting',tools:'Tools',overview:'Store overview',arrivals:"Today's Arrivals",imports:'Supervisor workbook and detailed imports',settings:'Change how Service Operations Dashboard works',setup:'Reports and setup'};
   const settingsFeatures=Object.freeze([
     {key:'advisors',label:'Advisors',targets:['advisorSettingsList']},
     {key:'meeting',label:'Meeting',targets:['meetingDay','meetingVoiceSurvey','csiPeriodStart']},
@@ -490,7 +490,7 @@
     const storeName=$('hubStoreName');if(storeName)storeName.textContent=model.settings.store?.code&&model.settings.store?.name?.trim()?model.settings.store.name.trim():'Offline operations';
     const nav=document.querySelector('nav[aria-label="Main navigation"]');
     for(const [key,label] of Object.entries(toolNames)){const el=nav.querySelector(`[data-view="${key}"]`);if(el&&key!=='home')el.textContent=label;}
-    const primary=['home','open-ro','assign-next','performance','meeting','tools'];
+    const primary=['home','open-ro','repeat-repair','assign-next','performance','meeting','tools'];
     primary.forEach(key=>{const el=nav.querySelector(`[data-view="${key}"]`);if(el)nav.append(el);});
     nav.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('secondary-destination',!primary.includes(el.dataset.view)));
     const search=document.createElement('div');search.className='daily-search';search.innerHTML='<label for="findAnything">Find Anything</label><input id="findAnything" type="search" placeholder="RO, customer, task, report, or setting" autocomplete="off"><div id="findResults" class="find-results" hidden></div>';
