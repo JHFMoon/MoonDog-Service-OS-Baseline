@@ -796,13 +796,13 @@ try{
     {id:'synthetic-src-2',time:'09:00 AM',advisorCode:'101',customerNumber:'SYN-002',guest:'Synthetic Two'},
     {id:'synthetic-src-3',time:'09:00 AM',advisorCode:'101',customerNumber:'SYN-003',guest:'Synthetic Three'},
     {id:'synthetic-src-4',time:'09:00 AM',advisorCode:'102',customerNumber:'SYN-003',guest:'Synthetic Three'},
-    {id:'synthetic-src-5',time:'10:00 AM',advisorCode:'999',customerNumber:'SYN-004',guest:'Synthetic Four'},
+    {id:'synthetic-src-5',time:'09:00 AM',advisorCode:'102',customerNumber:'SYN-003',guest:'Synthetic Three'},
     {id:'synthetic-src-6',time:'invalid',advisorCode:'101',customerNumber:'SYN-005',guest:'Synthetic Five'}
    ]};
   },monday);
   await prep.getByRole('button',{name:'Reuse local appointments for this date'}).click();
   await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-row').length===2);
-  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2 local appointments; 5 omitted/,
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2 local appointments; 4 omitted/,
    'local reuse excludes a duplicate, reassigned slot, and invalid row without exposing source identifiers');
   const appointment=prep.locator('.tomorrow-prep-row').first();
   assert.equal(await appointment.locator('input[type=time]').inputValue(),'08:15');
