@@ -72,6 +72,68 @@ async function waitForAsyncCondition(page,predicate,arg,{timeout=30000,polling=1
   await page.waitForTimeout(polling);
  }
 }
+async function openReviewStage(page,id){
+ const stage=page.locator(`#${id}`);
+ if(await stage.evaluate(element=>element.open))return;
+ await page.locator(`#${id} > summary`).click();
+ await page.waitForFunction(stageId=>document.getElementById(stageId)?.open===true,id,{timeout:5000});
+}
+async function waitForRepeatReviewStatus(page,caseId,status){
+ try{
+  await page.waitForFunction(([id,target])=>globalThis.__moondogDaily.repeatRepairDrafts()
+   .find(record=>record.caseId===id)?.status===target,[caseId,status]);
+ }catch(error){
+  const proof=await page.evaluate(async([id,target])=>{
+   const memory=globalThis.__moondogDaily.repeatRepairDrafts();
+   const durable=await globalThis.__moondogDaily.readJson('data/current-state.json');
+   const durableCases=durable?.repeatRepairReviews?.cases||[];
+   const memoryCase=memory.find(record=>record.caseId===id);
+   const durableCase=durableCases.find(record=>record.caseId===id);
+   const form=document.querySelector('#repeatRepairForm');
+   return{expectedStatus:target,memoryCaseFound:Boolean(memoryCase),memoryStatus:memoryCase?.status||'missing',
+    durableCaseFound:Boolean(durableCase),durableStatus:durableCase?.status||'missing',
+    selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===id,
+    formValid:Boolean(form?.checkValidity()),invalidFields:[...form.querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
+    formStatus:document.querySelector('#rrStatus')?.value||'missing',
+    submitEvents:window.__repeatRepairSubmitEvents||0,
+    statusAtInstrumentation:window.__repeatRepairStatusAtInstrumentation||'missing',
+    statusAtClick:window.__repeatRepairStatusAtClick||'missing',
+    submitStatus:window.__repeatRepairSubmitStatus||'missing',
+    immediateMemoryStatus:window.__repeatRepairImmediateMemoryStatus||'missing',
+    statusEvents:window.__repeatRepairStatusEvents||[],
+    statusAssignments:window.__repeatRepairStatusAssignments||[],
+    reviewSavedBefore:Boolean(window.__repeatRepairFeedbackBefore?.startsWith('Review saved')),
+    reviewSavedAfter:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false,
+    feedbackChanged:window.__repeatRepairFeedbackBefore!==document.querySelector('#repeatRepairFeedback')?.textContent};
+  },[caseId,status]);
+  console.log(JSON.stringify({repeatRepairStatusWaitReadback:proof}));
+  throw error;
+ }
+}
+async function waitForRepeatReviewHistoryCount(page,expected){
+ const deadline=Date.now()+30000;let count=0;
+ while(Date.now()<deadline){
+  count=await page.evaluate(async()=>{
+   try{
+    const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+    let directory=await navigator.storage.getDirectory();
+    for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])
+     directory=await directory.getDirectoryHandle(part);
+    let total=0;
+    for await(const[name,handle]of directory.entries())if(name.endsWith('.json')){
+     const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')total+=1;
+    }
+    return total;
+   }catch(error){if(error?.name==='NotFoundError')return 0;throw error;}
+  });
+  if(count>=expected)return;
+  await page.waitForTimeout(100);
+ }
+ const feedback=await page.locator('#repeatRepairFeedback').textContent();
+ console.log(JSON.stringify({repeatRepairHistoryWaitReadback:{expected,count,
+  activityLogReportedFailure:feedback?.includes('local activity log did not update')||false}}));
+ throw Error('Repeat Repair activity log did not reach the expected event count.');
+}
 async function shellProof(page){
  return page.evaluate(()=>new Promise((resolve,reject)=>{
   const channel=new MessageChannel();
@@ -513,6 +575,188 @@ try{
    'coverage state is visible on every Open RO Worklist row');
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
+  await page.setViewportSize({width:390,height:844});
+  const repeatRepairNavProbe=await page.evaluate(()=>{
+   const nav=document.querySelector('nav[aria-label="Main navigation"] [data-view="repeat-repair"]');
+   const route=location.pathname.match(/\/store\/[^/]+\/[a-f0-9]{64}\/(\d+\.\d+\.\d+(?:-beta\.\d+)?)\//);
+   return {routeVersion:route?.[1]||'unknown',navPresent:!!nav,navVisible:!!nav&&nav.getClientRects().length>0,
+    schemaLoaded:!!globalThis.MoonDogRepeatRepairReview,uiLoaded:!!globalThis.MoonDogRepeatRepairUI};
+  });
+  console.log(JSON.stringify({repeatRepairInstallProbe:repeatRepairNavProbe}));
+  assert.equal(repeatRepairNavProbe.navPresent,true,'Installed application package must include Repeat Repair navigation');
+  assert.equal(repeatRepairNavProbe.schemaLoaded,true,'Installed application package must load the Repeat Repair schema');
+  assert.equal(repeatRepairNavProbe.uiLoaded,true,'Installed application package must load the Repeat Repair UI');
+  await page.locator('nav[aria-label="Main navigation"] [data-view="repeat-repair"]').click();
+  await page.locator('#view-repeat-repair.active').waitFor({state:'visible'});
+  const repeatReviewDate=await page.evaluate(()=>globalThis.__moondogDaily.date());
+  const repeatRoId=await page.evaluate(()=>globalThis.__moondogDaily.model.state.records.find(record=>record.ro==='900001')?.id||'');
+  assert.ok(repeatRoId,'Repeat Repair must choose from a current local Open RO');
+  await page.locator('#repeatRepairOpenRo').selectOption(repeatRoId);
+  assert.equal(await page.locator('#rrCurrentRo').inputValue(),'900001','same-Workspace RO prefill must be exact');
+  assert.equal(await page.locator('#rrPriorLink').inputValue(),'unknown','missing prior linkage stays explicitly unknown');
+  await page.locator('#rrConcernId').fill('synthetic-brake-concern');
+  await page.locator('#rrConcern').fill('Synthetic first concern on this RO');
+  await page.locator('#rrCurrentTech').fill('SYN-TECH-CURRENT');
+  await page.locator('#rrPreviousTech').fill('SYN-TECH-PRIOR');
+  await openReviewStage(page,'rrTechStage');
+  await page.locator('#rrTechVerification').selectOption('yes');
+  await page.locator('#rrTechRelation').selectOption('same');
+  await page.locator('#rrTechReviewer').fill('Synthetic Technician Reviewer');
+  await page.locator('#rrTechDate').fill(repeatReviewDate);
+  await page.locator('#rrTechFindings').fill('Synthetic technician-verified finding');
+  await page.locator('#rrTechCause').fill('Synthetic technician opinion');
+  await page.locator('#rrTechAction').fill('Synthetic repair action');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  const firstRepeatCase=(await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts()))
+   .find(record=>record.intake.concernDiscriminator==='synthetic-brake-concern');
+  assert.ok(firstRepeatCase,'local intake draft is saved');
+  await page.getByRole('button',{name:'New case',exact:true}).click();
+  await page.locator('#repeatRepairOpenRo').selectOption(repeatRoId);
+  await page.locator('#rrConcernId').fill('synthetic-noise-concern');
+  await page.locator('#rrConcern').fill('Synthetic second, distinct concern on the same RO');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  let repeatCases=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts());
+  assert.equal(repeatCases.filter(record=>record.intake.currentRo==='900001').length,2,
+   'distinct concerns on one RO remain separate cases');
+  const secondRepeatCase=repeatCases.find(record=>record.intake.concernDiscriminator==='synthetic-noise-concern');
+  assert.ok(secondRepeatCase&&secondRepeatCase.caseId!==firstRepeatCase.caseId);
+  await page.locator('#repeatRepairExisting').selectOption(firstRepeatCase.caseId);
+  await page.locator('#rrConcern').fill('Synthetic first concern, edited without duplicating its case');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  repeatCases=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts());
+  assert.equal(repeatCases.length,2,'saving the same RO and concern again updates one case');
+  await page.locator('#repeatRepairExisting').selectOption(firstRepeatCase.caseId);
+  await openReviewStage(page,'rrManagerStage');
+  await page.locator('#rrClassification').selectOption('confirmed-repeat');
+  await page.locator('#rrCause').selectOption('parts-process');
+  await page.locator('#rrManagerReviewer').fill('Synthetic Manager');
+  await page.locator('#rrManagerDate').fill(repeatReviewDate);
+  await page.locator('#rrRootCause').fill('Synthetic manager-verified process finding');
+  await page.locator('#rrCorrectiveAction').fill('Synthetic parts workflow correction');
+  await page.locator('#rrFollowUpOwner').fill('Synthetic Follow-up Owner');
+  await page.locator('#rrFollowUpDue').fill(monday);
+  await page.locator('#rrStatus').selectOption('awaiting-action');
+  const managerReviewFormProbe=await page.evaluate(caseId=>({
+   selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===caseId,
+   formValid:Boolean(document.querySelector('#repeatRepairForm')?.checkValidity()),
+   invalidFields:[...document.querySelector('#repeatRepairForm').querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
+   status:document.querySelector('#rrStatus')?.value||'missing',
+   classification:document.querySelector('#rrClassification')?.value||'missing',
+   cause:document.querySelector('#rrCause')?.value||'missing',
+   reviewerRecorded:Boolean(document.querySelector('#rrManagerReviewer')?.value),
+   reviewDateRecorded:Boolean(document.querySelector('#rrManagerDate')?.value),
+   managerStageOpen:Boolean(document.querySelector('#rrManagerStage')?.open)
+  }),firstRepeatCase.caseId);
+  console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
+  await page.evaluate(caseId=>{
+   const form=document.querySelector('#repeatRepairForm');
+   window.__repeatRepairSubmitEvents=0;
+   window.__repeatRepairStatusEvents=[];
+   window.__repeatRepairStatusAssignments=[];
+   window.__repeatRepairSubmitStatus='';
+   window.__repeatRepairStatusAtInstrumentation=document.querySelector('#rrStatus')?.value||'';
+   window.__repeatRepairStatusAtClick='';
+   window.__repeatRepairImmediateMemoryStatus='';
+   window.__repeatRepairFeedbackBefore=document.querySelector('#repeatRepairFeedback')?.textContent||'';
+   const status=document.querySelector('#rrStatus');
+   const descriptor=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
+   Object.defineProperty(status,'value',{configurable:true,get(){return descriptor.get.call(this);},set(next){
+    const frames=(new Error().stack||'').split('\n').filter(line=>line.includes('repeat-repair-ui.js')||line.includes('app.js')).map(line=>line.trim());
+    const location=frames.find(line=>line.includes('repeat-repair-ui.js'))?.match(/repeat-repair-ui\.js:(\d+):\d+/);
+    window.__repeatRepairStatusAssignments.push({status:String(next),source:location?`repeat-repair-ui.js:${location[1]}`:'unknown',callers:frames.slice(0,4)});
+    return descriptor.set.call(this,next);
+   }});
+   status?.addEventListener('input',()=>window.__repeatRepairStatusEvents.push('input:'+status.value),true);
+   status?.addEventListener('change',()=>window.__repeatRepairStatusEvents.push('change:'+status.value),true);
+   form?.addEventListener('reset',()=>window.__repeatRepairStatusEvents.push('reset'),true);
+   form?.querySelector('button[type="submit"]')?.addEventListener('click',()=>{
+    window.__repeatRepairStatusAtClick=status?.value||'';
+   },true);
+   form?.addEventListener('submit',()=>{
+    window.__repeatRepairSubmitEvents+=1;
+    window.__repeatRepairSubmitStatus=document.querySelector('#rrStatus')?.value||'';
+   },true);
+   form?.addEventListener('submit',()=>{
+    window.__repeatRepairImmediateMemoryStatus=globalThis.__moondogDaily.repeatRepairDrafts()
+     .find(record=>record.caseId===caseId)?.status||'missing';
+   });
+  },firstRepeatCase.caseId);
+  await page.locator('#rrStatus').selectOption('awaiting-action');
+  await page.locator('#repeatRepairForm button[type=submit]').click();
+  await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
+  await waitForRepeatReviewHistoryCount(page,4);
+  const managerReviewReadback=await page.evaluate(caseId=>{
+   const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
+   return {status:record?.status||'missing',classification:record?.manager?.classification||'missing',
+    reviewerRecorded:Boolean(record?.manager?.reviewer),reviewDateRecorded:Boolean(record?.manager?.reviewedAt),
+    confirmedCount:globalThis.__moondogDaily.repeatRepairSummary().confirmedRepeatCases};
+  },firstRepeatCase.caseId);
+  console.log(JSON.stringify({repeatRepairManagerReviewReadback:managerReviewReadback}));
+  assert.equal(managerReviewReadback.status,'awaiting-action','manager workflow stage is durably saved');
+  assert.equal(managerReviewReadback.classification,'confirmed-repeat','manager classification is durably saved');
+  assert.equal(managerReviewReadback.reviewerRecorded,true,'manager reviewer attribution is durable');
+  assert.equal(managerReviewReadback.reviewDateRecorded,true,'manager review date attribution is durable');
+  assert.equal(managerReviewReadback.confirmedCount,1,'confirmed case appears in the store-scoped manager summary');
+  await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairSummary .repeat-review-metric')[1]?.querySelector('strong')?.textContent==='1');
+  await page.locator('#repeatRepairExisting').selectOption(secondRepeatCase.caseId);
+  await openReviewStage(page,'rrManagerStage');
+  await page.locator('#rrCurrentTech').fill('SYN-TECH-UNRELATED');
+  await page.locator('#rrClassification').selectOption('unrelated');
+  await page.locator('#rrCause').selectOption('unknown');
+  await page.locator('#rrManagerReviewer').fill('Synthetic Manager');
+  await page.locator('#rrManagerDate').fill(repeatReviewDate);
+  await page.locator('#rrClosedDate').fill(repeatReviewDate);
+  await page.locator('#rrStatus').selectOption('closed');
+  await page.locator('#repeatRepairForm button[type=submit]').click();
+  await waitForRepeatReviewStatus(page,secondRepeatCase.caseId,'closed');
+  await waitForRepeatReviewHistoryCount(page,5);
+  await page.waitForFunction(()=>[...document.querySelectorAll('#repeatRepairSummary li')].some(item=>item.textContent==='Unknown / pending: 1'));
+  const repeatSummary=await page.locator('#repeatRepairSummary').innerText();
+  assert.match(repeatSummary,/Confirmed repeat cases\s+1/);
+  assert.match(repeatSummary,/Cases · last 30 intake days\s+2/);
+  assert.match(repeatSummary,/Cases · last 90 intake days\s+2/);
+  const repeatReadback=await page.evaluate(async()=>navigator.locks.request('moondog-workspace-write-v1',{mode:'shared'},async()=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+   const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
+   return state.repeatRepairReviews;
+  }));
+  const repeatReviewLog=await page.evaluate(async()=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data','history'])d=await d.getDirectoryHandle(n);
+   const events=[];for await(const [name,handle] of d.entries())if(name.endsWith('.json')){
+    const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')events.push(event);
+   }
+   return events;
+  });
+  assert.equal(repeatReadback.cases.length,2,'both case drafts read back from durable Workspace state');
+  assert.equal(repeatReviewLog.length,5,'every save adds a local activity-log entry');
+  assert.ok(repeatReviewLog.every(event=>event.details?.caseId&&event.details?.workflowStatus),
+   'activity log stores only the local case id and workflow stage');
+  assert.doesNotMatch(JSON.stringify(repeatReviewLog),/900001|SYN-TECH|Synthetic Customer|SYN-ADV/,
+   'repeat-review history never copies RO, technician, customer, or advisor data');
+  const persistedProcess=repeatReadback.cases.find(record=>record.caseId===firstRepeatCase.caseId);
+  const persistedUnrelated=repeatReadback.cases.find(record=>record.caseId===secondRepeatCase.caseId);
+  assert.equal(persistedProcess.manager.classification,'confirmed-repeat');
+  assert.equal(persistedProcess.manager.cause,'parts-process');
+  assert.equal(persistedProcess.intake.currentTechnicianCode,'SYN-TECH-CURRENT');
+  assert.equal(persistedProcess.intake.previousTechnicianCode,'SYN-TECH-PRIOR');
+  assert.equal(persistedProcess.technician.reviewer,'Synthetic Technician Reviewer');
+  assert.equal(persistedProcess.technician.probableCause,'Synthetic technician opinion');
+  assert.equal(persistedProcess.manager.rootCauseFinding,'Synthetic manager-verified process finding');
+  assert.equal(persistedUnrelated.manager.classification,'unrelated');
+  assert.equal(persistedUnrelated.intake.priorLinkStatus,'unknown');
+  assert.equal(persistedUnrelated.intake.previousTechnicianCode,'');
+  assert.ok(persistedProcess.manager.reviewer&&persistedProcess.manager.reviewedAt);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,
+   'Repeat Repair fits the portrait Worklist viewport');
+  await page.setViewportSize({width:1280,height:900});
+  console.log(JSON.stringify({repeatRepairReview:{sameRoDistinctConcerns:true,duplicateCaseUpdated:true,
+   sameStorePrefill:true,unknownPriorLinkPreserved:true,unrelatedReturnVisible:true,processRepeatAttributed:true,
+   currentAndPriorTechnicianSeparated:true,managerAttribution:true,workspaceReadback:true,portraitNoOverflow:true}}));
   await page.getByRole('button',{name:'Home',exact:true}).click();
   const prep=page.locator('.tomorrow-prep'),serviceDate=prep.locator('input[type=date]');
   await prep.waitFor({state:'visible'});
@@ -599,6 +843,19 @@ try{
    'Tomorrow Prep fits a portrait viewport without horizontal scrolling');
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
+  await page.getByRole('button',{name:'Repeat Repair Review',exact:true}).click();
+  await page.locator('#view-repeat-repair.active').waitFor({state:'visible'});
+  await page.waitForFunction(()=>globalThis.__moondogDaily?.repeatRepairDrafts()?.length===2);
+  const repeatRestartReadback=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts().map(record=>({
+   classification:record.manager.classification,cause:record.manager.cause
+  })));
+  assert.ok(repeatRestartReadback.some(record=>record.classification==='confirmed-repeat'&&record.cause==='parts-process'),
+   'confirmed process classification and cause survive a fresh browser runtime');
+  assert.ok(repeatRestartReadback.some(record=>record.classification==='unrelated'&&record.cause==='unknown'),
+   'unrelated return with unknown cause remains explicit after restart');
+  assert.match(await page.locator('#repeatRepairSummary').innerText(),/Confirmed repeat cases\s+1/,
+   'manager repeat-review cases reload from the same durable Workspace after browser restart');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
   assert.equal(await prep.locator('input[type=date]').inputValue(),noPackDate,'explicit service date survives a page refresh');
   assert.match(await prep.locator('.tomorrow-prep-exceptions').innerText(),/one miss/);
   assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/No pack prepared: 1 date/,

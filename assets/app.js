@@ -1666,7 +1666,7 @@
     }
   }
   async function backupState(reason, state = model.state) { if (state.updatedAt) await writeJson(["backups", `${stamp()}-${slug(reason)}.json`], state); }
-  async function addHistory(type, summary, details = {},restoreId) { const event = { schemaVersion: 1, id: `${stamp()}-${slug(type)}`, at: now(), type, summary, details }; await writeJson(["data", "history", `${event.id}.json`], event,restoreId); if (/import|source|migration|settings|workbook|export|fallback|coverage/i.test(type)) recordDiagnostic("OPERATION", `${type} completed`); }
+  async function addHistory(type, summary, details = {},restoreId) { const uniqueSuffix = type === "repeat-repair-review" ? `-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2, 10)}` : ""; const event = { schemaVersion: 1, id: `${stamp()}-${slug(type)}${uniqueSuffix}`, at: now(), type, summary, details }; await writeJson(["data", "history", `${event.id}.json`], event,restoreId); if (/import|source|migration|settings|workbook|export|fallback|coverage/i.test(type)) recordDiagnostic("OPERATION", `${type} completed`); }
   function migrateOpenRoFieldIdentity(){let changed=false;for(const record of model.state.records||[]){record.management||={};const id=resolveStatusId(record.management.status,record.management.statusId,true);if(id&&record.management.statusId!==id){record.management.statusId=id;changed=true;}const communication=normalizeCommunication(record.management.communication);if(record.management.communication!==communication){record.management.communication=communication;changed=true;}}return changed;}
   async function initializeFolders() {
     const root=model.root;
@@ -7639,6 +7639,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
   const renderAllWithLearnedFailures = renderAll;
   renderAll = function() {
     renderAllWithLearnedFailures();
+    globalThis.MoonDogRepeatRepairUI?.render?.();
     if (ui["view-imports"]?.classList.contains("active")) void refreshFailedLearnedReportNotice().catch((error) => {
       ui.failedLearnedPackageStatus.textContent = `Failed report details could not be refreshed (${error.name || "Error"}). No original files were changed.`;
       status("Failed learned report details could not be refreshed. Check local folder access.", "error");
@@ -10102,7 +10103,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
     await writeText(["PROJECT_CONTEXT.md"],portableContext());await writeText(["README.txt"],portableReadme());await writeText(["TEST_STATUS.md"],portableTestStatus());await writeText(["NEW_STORE_HANDOFF_REPORT.md"],handoffReport(at));
     [model.state,model.settings,model.appointments,model.performance,model.assignNext,model.autoImport,model.operationalMetrics,model.meetingCycle]=Object.values(fresh);
   }
-  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
+  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/repeat-repair-review.css","assets/repeat-repair-review.js","assets/repeat-repair-ui.js","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
   const MAX_HANDOFF_RUNTIME_FILE_BYTES=16*1024*1024;
   async function runtimeFileBytes(path,root=connectedNativeRoot){
     let dir=await root.getDirectoryHandle("System Files");
@@ -11037,6 +11038,61 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
   }
   globalThis.__moondogDaily = Object.freeze({
     model, navigate: (view, anchor) => navigateTo(view, anchor), connect,
+    repeatRepairDrafts: () => globalThis.MoonDogRepeatRepairReview.listDrafts(model.state, model.settings?.store?.code),
+    repeatRepairSummary: () => globalThis.MoonDogRepeatRepairReview.summary(model.state, model.settings?.store?.code, localDateKey()),
+    repeatRepairPrefillFromOpenRo: (recordId, concernDiscriminator) => globalThis.MoonDogRepeatRepairReview.prefillFromOpenRo(
+      model.state, recordId, { storeCode: model.settings?.store?.code, intakeDate: localDateKey(), concernDiscriminator }
+    ),
+    saveRepeatRepairDraft: async input => {
+      if (!model.root) throw new Error("Connect this store's Workspace before saving a repeat-repair draft.");
+      const storeCode = String(model.settings?.store?.code || "").trim();
+      const priorState = model.state;
+      const saved = await globalThis.MoonDogRepeatRepairReview.saveDraft(input, {
+        state: priorState, storeCode, now: now(), openRoRecords: priorState.records,
+        persist: async nextState => {
+          model.state = nextState;
+          try {
+            await saveState("Saved repeat-repair review draft", priorState);
+          } catch (error) {
+            model.state = priorState;
+            throw error;
+          }
+        }
+      });
+      try {
+        await addHistory("repeat-repair-review", "Saved repeat-repair review", {
+          caseId: saved.record.caseId, workflowStatus: saved.record.status
+        });
+        return { ...saved, historyLogged: true };
+      } catch (_) {
+        return { ...saved, historyLogged: false };
+      }
+    },
+    saveRepeatRepairCase: async input => {
+      if (!model.root) throw new Error("Connect this store's Workspace before saving a repeat-repair review.");
+      const storeCode = String(model.settings?.store?.code || "").trim();
+      const priorState = model.state;
+      const saved = await globalThis.MoonDogRepeatRepairReview.saveCase(input, {
+        state: priorState, storeCode, now: now(), openRoRecords: priorState.records,
+        persist: async nextState => {
+          model.state = nextState;
+          try {
+            await saveState("Updated repeat-repair review", priorState);
+          } catch (error) {
+            model.state = priorState;
+            throw error;
+          }
+        }
+      });
+      try {
+        await addHistory("repeat-repair-review", "Saved repeat-repair review", {
+          caseId: saved.record.caseId, workflowStatus: saved.record.status
+        });
+        return { ...saved, historyLogged: true };
+      } catch (_) {
+        return { ...saved, historyLogged: false };
+      }
+    },
     pasteLearn:Object.freeze({analyze:analyzePasteLearning,commit:commitPasteLearning,
       clear:()=>{pastePreview=null;},rules:pasteRules,teach:savePasteLearningRule,manage:changePasteLearningRule}),
     reportNeeds,
