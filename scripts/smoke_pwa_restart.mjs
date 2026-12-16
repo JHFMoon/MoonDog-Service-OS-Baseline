@@ -96,6 +96,8 @@ async function waitForRepeatReviewStatus(page,caseId,status){
     formValid:Boolean(form?.checkValidity()),invalidFields:[...form.querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
     formStatus:document.querySelector('#rrStatus')?.value||'missing',
     submitEvents:window.__repeatRepairSubmitEvents||0,
+    submitStatus:window.__repeatRepairSubmitStatus||'missing',
+    immediateMemoryStatus:window.__repeatRepairImmediateMemoryStatus||'missing',
     reviewSavedBefore:Boolean(window.__repeatRepairFeedbackBefore?.startsWith('Review saved')),
     reviewSavedAfter:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false,
     feedbackChanged:window.__repeatRepairFeedbackBefore!==document.querySelector('#repeatRepairFeedback')?.textContent};
@@ -621,12 +623,21 @@ try{
    managerStageOpen:Boolean(document.querySelector('#rrManagerStage')?.open)
   }),firstRepeatCase.caseId);
   console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
-  await page.evaluate(()=>{
+  await page.evaluate(caseId=>{
    const form=document.querySelector('#repeatRepairForm');
    window.__repeatRepairSubmitEvents=0;
+   window.__repeatRepairSubmitStatus='';
+   window.__repeatRepairImmediateMemoryStatus='';
    window.__repeatRepairFeedbackBefore=document.querySelector('#repeatRepairFeedback')?.textContent||'';
-   form?.addEventListener('submit',()=>{window.__repeatRepairSubmitEvents+=1;},true);
-  });
+   form?.addEventListener('submit',()=>{
+    window.__repeatRepairSubmitEvents+=1;
+    window.__repeatRepairSubmitStatus=document.querySelector('#rrStatus')?.value||'';
+   },true);
+   form?.addEventListener('submit',()=>{
+    window.__repeatRepairImmediateMemoryStatus=globalThis.__moondogDaily.repeatRepairDrafts()
+     .find(record=>record.caseId===caseId)?.status||'missing';
+   });
+  },firstRepeatCase.caseId);
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
   const managerReviewReadback=await page.evaluate(caseId=>{
