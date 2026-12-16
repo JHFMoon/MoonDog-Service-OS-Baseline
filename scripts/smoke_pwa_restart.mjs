@@ -516,6 +516,14 @@ try{
   const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
   await serviceDate.fill(monday);
   await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');return input?.value===date&&!input.disabled;},monday);
+  const missingBatchDate=new Date(monday+'T12:00:00Z');missingBatchDate.setUTCDate(missingBatchDate.getUTCDate()-1);
+  const missingBatchDateKey=missingBatchDate.toISOString().slice(0,10);
+  await serviceDate.fill(missingBatchDateKey);
+  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date&&!document.querySelector('.tomorrow-prep-date input')?.disabled,missingBatchDateKey);
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/Selected dates without a confirmed batch: 1/,
+   'a date without a confirmed batch is shown separately and is not assigned to an advisor');
+  await serviceDate.fill(monday);
+  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date&&!document.querySelector('.tomorrow-prep-date input')?.disabled,monday);
   const appointment=prep.locator('.tomorrow-prep-row').first();
   await appointment.locator('input[type=time]').fill('08:15');
   await appointment.locator('select').selectOption('101');
@@ -526,6 +534,11 @@ try{
   await prep.locator('.tomorrow-prep-confirm input').check();
   await prep.getByRole('button',{name:'Save issued batch',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('0/2 appointments reviewed'));
+  const menuPattern=prep.locator('.tomorrow-prep-pattern-card[data-reason="menu"]');
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/Reviewed outcomes: 0 · Unreviewed appointments: 2 \(unscored\)/,
+   'unreviewed appointments remain explicitly unscored and outside the denominator');
+  assert.match(await menuPattern.locator('.tomorrow-prep-pattern-team').innerText(),/Not scored · 0 reviewed outcomes/);
+  assert.match(await menuPattern.locator('li[data-advisor-code="101"]').innerText(),/Not scored · 0 reviewed; 2 unreviewed/);
   assert.match(await prep.locator('.tomorrow-prep-row').first().locator('.tomorrow-prep-local-id').innerText(),/^appt_[0-9a-f-]{36}$/i,
    'issued appointments receive stable local IDs without customer identifiers');
   const readPrepEvents=async()=>page.evaluate(async()=>{
@@ -562,6 +575,9 @@ try{
   await outcomeCards.nth(1).getByRole('button',{name:'Complete appointment',exact:true}).click();
   await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-outcome-status')[1]?.textContent==='Outcome: Complete');
   assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2\/2 appointments reviewed · 1 incomplete/);
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/Reviewed outcomes: 2 · Unreviewed appointments: 0/);
+  assert.match(await menuPattern.locator('.tomorrow-prep-pattern-team').innerText(),/1 miss \/ 2 reviewed outcomes · Sample limited · not classified/);
+  assert.match(await menuPattern.locator('li[data-advisor-code="101"]').innerText(),/1 miss \/ 2 reviewed · Sample limited · not classified/);
   assert.equal(await outcomeCards.nth(0).getByRole('button',{name:'Complete appointment',exact:true}).isDisabled(),true,
    'a recorded appointment outcome cannot be scored a second time');
   await serviceDate.fill(noPackDate);
@@ -570,6 +586,9 @@ try{
   await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('No pack prepared · one miss'));
   assert.equal(await prep.getByRole('button',{name:/No pack prepared/}).isDisabled(),true,
    'No pack prepared records one miss only once');
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/No pack prepared: 1 date/);
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/Selected dates without a confirmed batch: 1/,
+   'date-level missing batch remains separate from the no-pack event and advisor outcomes');
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,
    'Tomorrow Prep fits a portrait viewport without horizontal scrolling');
@@ -577,6 +596,10 @@ try{
   await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
   assert.equal(await prep.locator('input[type=date]').inputValue(),noPackDate,'explicit service date survives a page refresh');
   assert.match(await prep.locator('.tomorrow-prep-exceptions').innerText(),/one miss/);
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/No pack prepared: 1 date/,
+   'Workspace readback retains the separate date-level no-pack count');
+  assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/Selected dates without a confirmed batch: 1/,
+   'Workspace readback retains the unassigned date-level missing batch');
   console.log(JSON.stringify({tomorrowPrep:{explicitDatePersists:true,issuedBatchReadback:true,eodReasons:true,
    noPackSingleMiss:true,reportImportPreservesHistory:true,portraitNoHorizontalScroll:true}}));
   }else console.log(JSON.stringify({weekendWorklistCoverageDeferred:true,reason:'installed Stable predates this feature; Beta update proof follows'}));

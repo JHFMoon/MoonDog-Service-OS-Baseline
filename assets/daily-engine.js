@@ -327,6 +327,7 @@
       rank,hard:rank<=3,age:Number(record.daysOpen)||0,deadline:validDate(m.reviewDate)?`${m.reviewDate}T${verifiedReviewTime}:00`:null,fingerprint:JSON.stringify(record),record};
   }
   const TOMORROW_PREP_REASONS=new Set(['history-review','warranty-printout','menu','deferred-notes','presentation-plan']);
+  const TOMORROW_PREP_REASON_ORDER=['history-review','warranty-printout','menu','deferred-notes','presentation-plan'];
   function tomorrowPrepSelectedDate(events,today,addDays,isValidDate){
     const valid=value=>typeof value==='string'&&/^20\d\d-\d\d-\d\d$/.test(value)&&
       (typeof isValidDate!=='function'||isValidDate(value));
@@ -379,6 +380,76 @@
       incomplete?{status:'incomplete',reasons:[],miss:false}:{status:'complete',reasons:[],miss:false};
     return{serviceDate,batch,outcomes,outcome,reviewed,incomplete};
   }
-  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn,tomorrowPrepSelectedDate,tomorrowPrepDay,validateTomorrowPrepBatch});
+  function validPrepDate(value){
+    if(typeof value!=='string'||!/^20\d\d-\d\d-\d\d$/.test(value))return false;
+    const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+  }
+  function emptyPrepPatternStats(){
+    return{appointments:0,reviewed:0,unreviewed:0,reasons:Object.fromEntries(TOMORROW_PREP_REASON_ORDER.map(reason=>[reason,{misses:0,missDates:new Set()}]))};
+  }
+  function advisorPattern(reviewed,reason){
+    if(!reviewed)return'unscored';
+    if(reviewed<5)return'sample-limited';
+    if(!reason.misses)return'none-observed';
+    const missedDates=reason.missDates instanceof Set?reason.missDates.size:Number(reason.missDates)||0;
+    if(missedDates<2)return'single-date-only';
+    return'recurring';
+  }
+  function teamPattern(reviewed,reason,advisors,reasonKey){
+    if(!reviewed)return'unscored';
+    if(reviewed<10)return'sample-limited';
+    if(!reason.misses)return'none-observed';
+    if(reason.missDates.size<2)return'single-date-only';
+    const contributors=advisors.filter(advisor=>advisor.reasons[reasonKey].misses>0&&advisor.reviewed>=5);
+    if(reason.misses>=3&&contributors.length>=2)return'systemic';
+    if(contributors.length===1&&advisorPattern(contributors[0].reviewed,contributors[0].reasons[reasonKey])==='recurring')
+      return'repeated-under-one-advisor';
+    return'not-systemic';
+  }
+  function publicPrepReason(reason){return{misses:reason.misses,missDates:reason.missDates.size};}
+  function tomorrowPrepPatternSummary(events,endDate,windowDays=30){
+    if(!validPrepDate(endDate))throw new Error('A valid service date is required for Power Pack history.');
+    if(!Number.isInteger(windowDays)||windowDays<1||windowDays>366)throw new Error('Power Pack history window must be 1 to 366 days.');
+    const end=new Date(endDate+'T00:00:00Z'),start=new Date(end.getTime()-(windowDays-1)*86400000),startDate=start.toISOString().slice(0,10);
+    const matching=(Array.isArray(events)?events:[]).filter(event=>event?.type==='daily-task'&&
+      event.details?.taskType==='tomorrow-prep'&&validPrepDate(event.details?.serviceDate)&&
+      event.details.serviceDate>=startDate&&event.details.serviceDate<=endDate);
+    const dates=[...new Set(matching.map(event=>event.details.serviceDate))].sort();
+    const team=emptyPrepPatternStats(),advisors=new Map();let noPackDates=0,missingBatchDates=0,unattributedReviewed=0,unattributedUnreviewed=0;
+    const advisorStats=code=>{
+      if(!advisors.has(code))advisors.set(code,{advisorCode:code,...emptyPrepPatternStats()});
+      return advisors.get(code);
+    };
+    for(const serviceDate of dates){
+      const day=tomorrowPrepDay(matching,serviceDate);
+      if(day.outcome.status==='no-pack-prepared'){noPackDates++;continue;}
+      if(!day.batch){if(day.outcome.status==='not-reviewed')missingBatchDates++;continue;}
+      for(const appointment of day.batch){
+        team.appointments++;
+        const code=String(appointment.advisorCode||'').trim(),advisor=code?advisorStats(code):null;
+        if(advisor)advisor.appointments++;
+        const outcome=day.outcomes[appointment.id];
+        if(!outcome){team.unreviewed++;if(advisor)advisor.unreviewed++;else unattributedUnreviewed++;continue;}
+        team.reviewed++;if(advisor)advisor.reviewed++;else unattributedReviewed++;
+        if(outcome.status!=='incomplete')continue;
+        for(const reason of outcome.reasons){
+          if(!TOMORROW_PREP_REASONS.has(reason))continue;
+          const teamReason=team.reasons[reason];teamReason.misses++;teamReason.missDates.add(serviceDate);
+          if(advisor){const advisorReason=advisor.reasons[reason];advisorReason.misses++;advisorReason.missDates.add(serviceDate);}
+        }
+      }
+    }
+    const advisorRows=[...advisors.values()].sort((a,b)=>a.advisorCode.localeCompare(b.advisorCode)).map(advisor=>({
+      advisorCode:advisor.advisorCode,appointments:advisor.appointments,reviewed:advisor.reviewed,unreviewed:advisor.unreviewed,
+      reasons:Object.fromEntries(TOMORROW_PREP_REASON_ORDER.map(reason=>[reason,{...publicPrepReason(advisor.reasons[reason]),
+        pattern:advisorPattern(advisor.reviewed,advisor.reasons[reason])}]))
+    }));
+    const teamReasons=Object.fromEntries(TOMORROW_PREP_REASON_ORDER.map(reason=>[reason,{...publicPrepReason(team.reasons[reason]),
+      pattern:teamPattern(team.reviewed,team.reasons[reason],advisorRows,reason)}]));
+    return{startDate,endDate,windowDays,datesWithRecords:dates.length,appointments:team.appointments,reviewed:team.reviewed,
+      unreviewed:team.unreviewed,noPackDates,missingBatchDates,unattributedReviewed,unattributedUnreviewed,
+      team:{appointments:team.appointments,reviewed:team.reviewed,unreviewed:team.unreviewed,reasons:teamReasons},advisors:advisorRows};
+  }
+  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn,tomorrowPrepSelectedDate,tomorrowPrepDay,tomorrowPrepPatternSummary,validateTomorrowPrepBatch});
   root.MoonDogDailyEngine=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
