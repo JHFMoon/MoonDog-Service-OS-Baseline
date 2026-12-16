@@ -114,15 +114,17 @@ async function waitForRepeatReviewHistoryCount(page,expected){
  const deadline=Date.now()+30000;let count=0;
  while(Date.now()<deadline){
   count=await page.evaluate(async()=>{
-   const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
-   let directory=await navigator.storage.getDirectory();
-   for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])
-    directory=await directory.getDirectoryHandle(part);
-   let total=0;
-   for await(const[name,handle]of directory.entries())if(name.endsWith('.json')){
-    const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')total+=1;
-   }
-   return total;
+   try{
+    const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+    let directory=await navigator.storage.getDirectory();
+    for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])
+     directory=await directory.getDirectoryHandle(part);
+    let total=0;
+    for await(const[name,handle]of directory.entries())if(name.endsWith('.json')){
+     const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')total+=1;
+    }
+    return total;
+   }catch(error){if(error?.name==='NotFoundError')return 0;throw error;}
   });
   if(count>=expected)return;
   await page.waitForTimeout(100);
