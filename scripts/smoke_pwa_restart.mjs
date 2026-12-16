@@ -579,6 +579,7 @@ try{
   page.off('dialog',review);
   await assertPublishedViews(page);
  }
+ if(process.env.PWA_SAPR==='1')await waitForDurableMeetingBaseline(page);
  if(fullJourney){
   const preserved=await settledSnapshot(page);
   const otherTab=await context.newPage();await otherTab.goto(appUrl);
@@ -589,7 +590,6 @@ try{
   await otherTab.close();
   console.log(JSON.stringify({multiTabRefused:true,workspaceUnchanged:true}));
  }
- if(process.env.PWA_SAPR==='1')await waitForDurableMeetingBaseline(page);
  before=await settledSnapshot(page);
  if(process.env.PWA_SAPR==='1')assertOperational(await readOperational(page));
  await context.close();context=null; // Actual Chromium process termination, same disk profile.
