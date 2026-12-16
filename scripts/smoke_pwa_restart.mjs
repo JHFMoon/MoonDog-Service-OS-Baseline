@@ -505,7 +505,7 @@ try{
   const nextDate=new Date(monday+'T12:00:00Z');nextDate.setUTCDate(nextDate.getUTCDate()+1);
   const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
   await serviceDate.fill(monday);
-  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,monday);
+  await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');return input?.value===date&&!input.disabled;},monday);
   const appointment=prep.locator('.tomorrow-prep-row').first();
   await appointment.locator('input[type=time]').fill('08:15');
   await appointment.locator('select').selectOption('101');
@@ -555,7 +555,7 @@ try{
   assert.equal(await outcomeCards.nth(0).getByRole('button',{name:'Complete appointment',exact:true}).isDisabled(),true,
    'a recorded appointment outcome cannot be scored a second time');
   await serviceDate.fill(noPackDate);
-  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,noPackDate);
+  await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');const noPack=[...document.querySelectorAll('.tomorrow-prep button')].find(button=>button.textContent.includes('No pack prepared'));return input?.value===date&&!input.disabled&&noPack&&!noPack.disabled;},noPackDate);
   await prep.getByRole('button',{name:/No pack prepared/}).click();
   await page.waitForFunction(()=>document.querySelector('.tomorrow-prep-status')?.textContent.includes('No pack prepared · one miss'));
   assert.equal(await prep.getByRole('button',{name:/No pack prepared/}).isDisabled(),true,
