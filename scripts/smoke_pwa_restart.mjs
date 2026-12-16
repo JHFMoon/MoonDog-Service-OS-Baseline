@@ -513,6 +513,116 @@ try{
    'coverage state is visible on every Open RO Worklist row');
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'Repeat Repair Review',exact:true}).click();
+  await page.locator('#view-repeat-repair.active').waitFor({state:'visible'});
+  const repeatReviewDate=await page.evaluate(()=>globalThis.__moondogDaily.date());
+  const repeatRoId=await page.evaluate(()=>globalThis.__moondogDaily.model.state.records.find(record=>record.ro==='900001')?.id||'');
+  assert.ok(repeatRoId,'Repeat Repair must choose from a current local Open RO');
+  await page.locator('#repeatRepairOpenRo').selectOption(repeatRoId);
+  assert.equal(await page.locator('#rrCurrentRo').inputValue(),'900001','same-Workspace RO prefill must be exact');
+  assert.equal(await page.locator('#rrPriorLink').inputValue(),'unknown','missing prior linkage stays explicitly unknown');
+  await page.locator('#rrConcernId').fill('synthetic-brake-concern');
+  await page.locator('#rrConcern').fill('Synthetic first concern on this RO');
+  await page.locator('#rrCurrentTech').fill('SYN-TECH-CURRENT');
+  await page.locator('#rrPreviousTech').fill('SYN-TECH-PRIOR');
+  await page.locator('#rrTechStage > summary').click();
+  await page.locator('#rrTechVerification').selectOption('yes');
+  await page.locator('#rrTechRelation').selectOption('same');
+  await page.locator('#rrTechReviewer').fill('Synthetic Technician Reviewer');
+  await page.locator('#rrTechDate').fill(repeatReviewDate);
+  await page.locator('#rrTechFindings').fill('Synthetic technician-verified finding');
+  await page.locator('#rrTechCause').fill('Synthetic technician opinion');
+  await page.locator('#rrTechAction').fill('Synthetic repair action');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  const firstRepeatCase=(await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts()))
+   .find(record=>record.intake.concernDiscriminator==='synthetic-brake-concern');
+  assert.ok(firstRepeatCase,'local intake draft is saved');
+  await page.getByRole('button',{name:'New case',exact:true}).click();
+  await page.locator('#repeatRepairOpenRo').selectOption(repeatRoId);
+  await page.locator('#rrConcernId').fill('synthetic-noise-concern');
+  await page.locator('#rrConcern').fill('Synthetic second, distinct concern on the same RO');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  let repeatCases=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts());
+  assert.equal(repeatCases.filter(record=>record.intake.currentRo==='900001').length,2,
+   'distinct concerns on one RO remain separate cases');
+  const secondRepeatCase=repeatCases.find(record=>record.intake.concernDiscriminator==='synthetic-noise-concern');
+  assert.ok(secondRepeatCase&&secondRepeatCase.caseId!==firstRepeatCase.caseId);
+  await page.locator('#repeatRepairExisting').selectOption(firstRepeatCase.caseId);
+  await page.locator('#rrConcern').fill('Synthetic first concern, edited without duplicating its case');
+  await page.locator('#repeatRepairSaveDraft').click();
+  await page.waitForFunction(()=>document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Draft saved'));
+  repeatCases=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts());
+  assert.equal(repeatCases.length,2,'saving the same RO and concern again updates one case');
+  await page.locator('#repeatRepairExisting').selectOption(firstRepeatCase.caseId);
+  await page.locator('#rrManagerStage > summary').click();
+  await page.locator('#rrClassification').selectOption('confirmed-repeat');
+  await page.locator('#rrCause').selectOption('parts-process');
+  await page.locator('#rrManagerReviewer').fill('Synthetic Manager');
+  await page.locator('#rrManagerDate').fill(repeatReviewDate);
+  await page.locator('#rrRootCause').fill('Synthetic manager-verified process finding');
+  await page.locator('#rrCorrectiveAction').fill('Synthetic parts workflow correction');
+  await page.locator('#rrFollowUpOwner').fill('Synthetic Follow-up Owner');
+  await page.locator('#rrFollowUpDue').fill(monday);
+  await page.locator('#rrStatus').selectOption('awaiting-action');
+  await page.locator('#repeatRepairForm button[type=submit]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairSummary .repeat-review-metric')[1]?.querySelector('strong')?.textContent==='1');
+  await page.locator('#repeatRepairExisting').selectOption(secondRepeatCase.caseId);
+  await page.locator('#rrManagerStage > summary').click();
+  await page.locator('#rrCurrentTech').fill('SYN-TECH-UNRELATED');
+  await page.locator('#rrClassification').selectOption('unrelated');
+  await page.locator('#rrCause').selectOption('unknown');
+  await page.locator('#rrManagerReviewer').fill('Synthetic Manager');
+  await page.locator('#rrManagerDate').fill(repeatReviewDate);
+  await page.locator('#rrClosedDate').fill(repeatReviewDate);
+  await page.locator('#rrStatus').selectOption('closed');
+  await page.locator('#repeatRepairForm button[type=submit]').click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('#repeatRepairSummary li')].some(item=>item.textContent==='Unknown / pending: 1'));
+  const repeatSummary=await page.locator('#repeatRepairSummary').innerText();
+  assert.match(repeatSummary,/Confirmed repeat cases\s+1/);
+  assert.match(repeatSummary,/Cases · last 30 intake days\s+2/);
+  assert.match(repeatSummary,/Cases · last 90 intake days\s+2/);
+  const repeatReadback=await page.evaluate(async()=>navigator.locks.request('moondog-workspace-write-v1',{mode:'shared'},async()=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data'])d=await d.getDirectoryHandle(n);
+   const state=JSON.parse(await(await(await d.getFileHandle('current-state.json')).getFile()).text());
+   return state.repeatRepairReviews;
+  }));
+  const repeatReviewLog=await page.evaluate(async()=>{
+   const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let d=await navigator.storage.getDirectory();for(const n of ['MoonDog-PWA-v1','stores',p.storeId,'System Files','Workspace','data','history'])d=await d.getDirectoryHandle(n);
+   const events=[];for await(const [name,handle] of d.entries())if(name.endsWith('.json')){
+    const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')events.push(event);
+   }
+   return events;
+  });
+  assert.equal(repeatReadback.cases.length,2,'both case drafts read back from durable Workspace state');
+  assert.equal(repeatReviewLog.length,5,'every save adds a local activity-log entry');
+  assert.ok(repeatReviewLog.every(event=>event.details?.caseId&&event.details?.workflowStatus),
+   'activity log stores only the local case id and workflow stage');
+  assert.doesNotMatch(JSON.stringify(repeatReviewLog),/900001|SYN-TECH|Synthetic Customer|SYN-ADV/,
+   'repeat-review history never copies RO, technician, customer, or advisor data');
+  const persistedProcess=repeatReadback.cases.find(record=>record.caseId===firstRepeatCase.caseId);
+  const persistedUnrelated=repeatReadback.cases.find(record=>record.caseId===secondRepeatCase.caseId);
+  assert.equal(persistedProcess.manager.classification,'confirmed-repeat');
+  assert.equal(persistedProcess.manager.cause,'parts-process');
+  assert.equal(persistedProcess.intake.currentTechnicianCode,'SYN-TECH-CURRENT');
+  assert.equal(persistedProcess.intake.previousTechnicianCode,'SYN-TECH-PRIOR');
+  assert.equal(persistedProcess.technician.reviewer,'Synthetic Technician Reviewer');
+  assert.equal(persistedProcess.technician.probableCause,'Synthetic technician opinion');
+  assert.equal(persistedProcess.manager.rootCauseFinding,'Synthetic manager-verified process finding');
+  assert.equal(persistedUnrelated.manager.classification,'unrelated');
+  assert.equal(persistedUnrelated.intake.priorLinkStatus,'unknown');
+  assert.equal(persistedUnrelated.intake.previousTechnicianCode,'');
+  assert.ok(persistedProcess.manager.reviewer&&persistedProcess.manager.reviewedAt);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,
+   'Repeat Repair fits the portrait Worklist viewport');
+  await page.setViewportSize({width:1280,height:900});
+  console.log(JSON.stringify({repeatRepairReview:{sameRoDistinctConcerns:true,duplicateCaseUpdated:true,
+   sameStorePrefill:true,unknownPriorLinkPreserved:true,unrelatedReturnVisible:true,processRepeatAttributed:true,
+   currentAndPriorTechnicianSeparated:true,managerAttribution:true,workspaceReadback:true,portraitNoOverflow:true}}));
   await page.getByRole('button',{name:'Home',exact:true}).click();
   const prep=page.locator('.tomorrow-prep'),serviceDate=prep.locator('input[type=date]');
   await prep.waitFor({state:'visible'});
@@ -599,6 +709,19 @@ try{
    'Tomorrow Prep fits a portrait viewport without horizontal scrolling');
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#folderWatchStatus')?.textContent.startsWith('REPORT INBOX WATCHING'));
+  await page.getByRole('button',{name:'Repeat Repair Review',exact:true}).click();
+  await page.locator('#view-repeat-repair.active').waitFor({state:'visible'});
+  await page.waitForFunction(()=>globalThis.__moondogDaily?.repeatRepairDrafts()?.length===2);
+  const repeatRestartReadback=await page.evaluate(()=>globalThis.__moondogDaily.repeatRepairDrafts().map(record=>({
+   classification:record.manager.classification,cause:record.manager.cause
+  })));
+  assert.ok(repeatRestartReadback.some(record=>record.classification==='confirmed-repeat'&&record.cause==='parts-process'),
+   'confirmed process classification and cause survive a fresh browser runtime');
+  assert.ok(repeatRestartReadback.some(record=>record.classification==='unrelated'&&record.cause==='unknown'),
+   'unrelated return with unknown cause remains explicit after restart');
+  assert.match(await page.locator('#repeatRepairSummary').innerText(),/Confirmed repeat cases\s+1/,
+   'manager repeat-review cases reload from the same durable Workspace after browser restart');
+  await page.getByRole('button',{name:'Home',exact:true}).click();
   assert.equal(await prep.locator('input[type=date]').inputValue(),noPackDate,'explicit service date survives a page refresh');
   assert.match(await prep.locator('.tomorrow-prep-exceptions').innerText(),/one miss/);
   assert.match(await prep.locator('.tomorrow-prep-pattern-coverage').innerText(),/No pack prepared: 1 date/,
