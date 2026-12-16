@@ -338,6 +338,38 @@
     const next=typeof addDays==='function'?addDays(today,1):'';
     return valid(next)?next:today;
   }
+  function tomorrowPrepPrefillAppointments(sourceAppointments,advisorCodes,createLocalId){
+    const allowed=new Set((Array.isArray(advisorCodes)?advisorCodes:[]).map(code=>String(code)));
+    const groups=new Map();let omitted=0;
+    const clock=value=>{
+      const match=String(value||'').trim().match(/^(\d{1,2}):(\d{2})(?:\s*([ap])\.?m\.?)?$/i);
+      if(!match)return null;
+      let hour=Number(match[1]);const minute=Number(match[2]),period=match[3]?.toLowerCase();
+      if(minute>59)return null;
+      if(period){if(hour<1||hour>12)return null;hour=(hour%12)+(period==='p'?12:0);}
+      else if(hour>23)return null;
+      return`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
+    };
+    for(const item of Array.isArray(sourceAppointments)?sourceAppointments:[]){
+      const sourceId=String(item?.id||'').trim(),time=clock(item?.time),advisorCode=String(item?.advisorCode||'').trim();
+      const identity=String(item?.customerNumber||item?.guest||sourceId).trim().normalize('NFKC').toLocaleLowerCase();
+      if(!sourceId||!identity||!time){omitted++;continue;}
+      const key=`${identity}\u0000${time}`,group=groups.get(key);
+      if(group){group.count++;if(group.advisorCode!==advisorCode)group.conflict=true;continue;}
+      groups.set(key,{time,advisorCode,count:1,conflict:false});
+    }
+    const candidates=[];
+    for(const group of groups.values()){
+      if(group.conflict||!allowed.has(group.advisorCode)){omitted+=group.count;continue;}
+      omitted+=group.count-1;candidates.push({time:group.time,advisorCode:group.advisorCode});
+    }
+    candidates.sort((a,b)=>a.time.localeCompare(b.time));
+    if(candidates.length>40)omitted+=candidates.length-40;
+    const appointments=candidates.slice(0,40).map(item=>({
+      id:String(createLocalId?.()||''),time:item.time,advisorCode:item.advisorCode
+    }));
+    return{appointments,omitted};
+  }
   function validateTomorrowPrepBatch(appointments,advisorCodes){
     if(!Array.isArray(appointments)||appointments.length<1||appointments.length>40)
       throw new Error('Enter 1 to 40 appointments from the issued batch.');
@@ -450,7 +482,7 @@
       unreviewed:team.unreviewed,noPackDates,missingBatchDates,unattributedReviewed,unattributedUnreviewed,
       team:{appointments:team.appointments,reviewed:team.reviewed,unreviewed:team.unreviewed,reasons:teamReasons},advisors:advisorRows};
   }
-  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn,tomorrowPrepSelectedDate,tomorrowPrepDay,tomorrowPrepPatternSummary,validateTomorrowPrepBatch});
+  const api=Object.freeze({choose,eligible,preference,deferUntil,roTask,roUrgency,reviewTimeDetails,stuckWork,hasFuturePlan,phase,phaseWeight,compare,lastEvent,coachingTasks,coachingTurn,tomorrowPrepSelectedDate,tomorrowPrepPrefillAppointments,tomorrowPrepDay,tomorrowPrepPatternSummary,validateTomorrowPrepBatch});
   root.MoonDogDailyEngine=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
 

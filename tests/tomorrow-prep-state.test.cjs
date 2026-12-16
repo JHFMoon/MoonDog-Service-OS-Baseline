@@ -40,6 +40,26 @@ test("explicit service date survives reload and midnight; absent choice defaults
     "2026-12-19", addDays, validDate), "2026-12-20");
 });
 
+test("local appointment reuse copies only review fields and omits duplicate, reassigned, or invalid rows", () => {
+  let nextId = 0;
+  const reused = engine.tomorrowPrepPrefillAppointments([
+    { id: "src-1", time: "8:15 AM", advisorCode: "101", customerNumber: "SYN-001", guest: "Synthetic One" },
+    { id: "src-2", time: "08:15 AM", advisorCode: "101", customerNumber: "SYN-001", guest: "Synthetic One" },
+    { id: "src-3", time: "09:00", advisorCode: "101", customerNumber: "SYN-002" },
+    { id: "src-4", time: "09:00", advisorCode: "102", customerNumber: "SYN-002" },
+    { id: "src-5", time: "25:00", advisorCode: "101", customerNumber: "SYN-003" },
+    { id: "src-6", time: "10:00 AM", advisorCode: "999", customerNumber: "SYN-004" },
+    { id: "src-7", time: "10:30 AM", advisorCode: "102", guest: "Synthetic Guest" }
+  ], ["101", "102"], () => `appt_123e4567-e89b-42d3-a456-${String(++nextId).padStart(12, "0")}`);
+
+  assert.deepEqual(reused.appointments, [
+    { id: "appt_123e4567-e89b-42d3-a456-000000000001", time: "08:15", advisorCode: "101" },
+    { id: "appt_123e4567-e89b-42d3-a456-000000000002", time: "10:30", advisorCode: "102" }
+  ]);
+  assert.equal(reused.omitted, 5);
+  assert.deepEqual(engine.validateTomorrowPrepBatch(reused.appointments, ["101", "102"]), reused.appointments);
+});
+
 test("prep day replays only its own batch and exposes unreviewed as unscored", () => {
   const events = [
     dayEvent("morning-batch-confirmed", "2026-12-20", { appointments: [

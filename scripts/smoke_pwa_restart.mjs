@@ -144,7 +144,7 @@ async function shellProof(page){
 }
 const runtimeErrors=[];
 const launch=async()=>{
- const instance=await chromium.launchPersistentContext(profile,{headless:false,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ const instance=await chromium.launchPersistentContext(profile,{headless:process.env.PWA_HEADLESS==='1',...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{}),...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const observe=page=>{
   const updateUrl=value=>isObservedUpdateUrl(value,base,proofMode);
   page.on('response',response=>{if(updateUrl(response.url()))console.log(JSON.stringify({publicUpdateResponse:true,url:response.url(),status:response.status(),serviceWorker:response.fromServiceWorker()}));});
@@ -318,7 +318,7 @@ try{
  const deadline=Date.now()+waitMs;let metadata,attempt=0;
  do{
   await page.goto(new URL('site-version.json?verify='+sha+'-'+attempt++,base).href);
-  metadata=JSON.parse(await page.locator('body').innerText());
+  metadata=await page.evaluate(async()=>await(await fetch(location.href,{cache:'no-store'})).json());
   if(metadata.mainSha===sha||Date.now()>=deadline)break;
   if(attempt===1)console.log(JSON.stringify({waitingForPublication:sha,observed:metadata.mainSha}));
   await page.waitForTimeout(10000);
@@ -777,6 +777,9 @@ try{
   const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
   await serviceDate.fill(monday);
   await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');return input?.value===date&&!input.disabled;},monday);
+  await page.getByRole('button',{name:'Advisor Meeting',exact:true}).click();
+  await page.getByRole('button',{name:'Home',exact:true}).click();
+  await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,monday);
   const missingBatchDate=new Date(monday+'T12:00:00Z');missingBatchDate.setUTCDate(missingBatchDate.getUTCDate()-1);
   const missingBatchDateKey=missingBatchDate.toISOString().slice(0,10);
   await serviceDate.fill(missingBatchDateKey);
@@ -785,12 +788,27 @@ try{
    'a date without a confirmed batch is shown separately and is not assigned to an advisor');
   await serviceDate.fill(monday);
   await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date&&!document.querySelector('.tomorrow-prep-date input')?.disabled,monday);
+  await page.evaluate(date=>{
+   const model=window.__moondogDaily?.model;if(!model)throw Error('Synthetic daily model is unavailable.');
+   model.appointments ||= {days:{}};model.appointments.days ||= {};
+   model.appointments.days[date]={appointments:[
+    {id:'synthetic-src-1',time:'8:15 AM',advisorCode:'101',customerNumber:'SYN-001',guest:'Synthetic One'},
+    {id:'synthetic-src-2',time:'09:00 AM',advisorCode:'101',customerNumber:'SYN-002',guest:'Synthetic Two'},
+    {id:'synthetic-src-3',time:'09:00 AM',advisorCode:'101',customerNumber:'SYN-003',guest:'Synthetic Three'},
+    {id:'synthetic-src-4',time:'09:00 AM',advisorCode:'102',customerNumber:'SYN-003',guest:'Synthetic Three'},
+    {id:'synthetic-src-5',time:'09:00 AM',advisorCode:'102',customerNumber:'SYN-003',guest:'Synthetic Three'},
+    {id:'synthetic-src-6',time:'invalid',advisorCode:'101',customerNumber:'SYN-005',guest:'Synthetic Five'}
+   ]};
+  },monday);
+  await prep.getByRole('button',{name:'Reuse local appointments for this date'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.tomorrow-prep-row').length===2);
+  assert.match(await prep.locator('.tomorrow-prep-status').innerText(),/2 local appointments; 4 omitted/,
+   'local reuse excludes a duplicate, reassigned slot, and invalid row without exposing source identifiers');
   const appointment=prep.locator('.tomorrow-prep-row').first();
-  await appointment.locator('input[type=time]').fill('08:15');
+  assert.equal(await appointment.locator('input[type=time]').inputValue(),'08:15');
   await appointment.locator('select').selectOption('101');
-  await prep.getByRole('button',{name:'Add appointment',exact:true}).click();
   const secondAppointment=prep.locator('.tomorrow-prep-row').nth(1);
-  await secondAppointment.locator('input[type=time]').fill('09:00');
+  assert.equal(await secondAppointment.locator('input[type=time]').inputValue(),'09:00');
   await secondAppointment.locator('select').selectOption('101');
   await prep.locator('.tomorrow-prep-confirm input').check();
   await prep.getByRole('button',{name:'Save issued batch',exact:true}).click();
