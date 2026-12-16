@@ -703,6 +703,16 @@ try{
   assert.equal(managerReviewReadback.reviewDateRecorded,true,'manager review date attribution is durable');
   assert.equal(managerReviewReadback.confirmedCount,1,'confirmed case appears in the store-scoped manager summary');
   await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairSummary .repeat-review-metric')[1]?.querySelector('strong')?.textContent==='1');
+  const processGroup=page.locator('#repeatRepairConfirmedGroups .repeat-review-group-period').nth(0)
+   .getByRole('button',{name:/Prior technician: SYN-TECH-PRIOR · Manager cause: Parts process · 1 case/});
+  await processGroup.click();
+  await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairCases .repeat-review-case').length===1);
+  const filteredProcessCase=await page.locator('#repeatRepairCases').innerText();
+  assert.match(filteredProcessCase,/Synthetic manager-verified process finding/,
+   'selecting the prior-tech/manager-cause count opens the matching case findings');
+  assert.match(await page.locator('#repeatRepairGroupFilter').innerText(),/manager-confirmed repeat case/);
+  await page.getByRole('button',{name:'Show all cases',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('#repeatRepairCases .repeat-review-case').length===2);
   await page.locator('#repeatRepairExisting').selectOption(secondRepeatCase.caseId);
   await openReviewStage(page,'rrManagerStage');
   await page.locator('#rrCurrentTech').fill('SYN-TECH-UNRELATED');

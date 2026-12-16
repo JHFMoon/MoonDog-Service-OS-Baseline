@@ -191,6 +191,45 @@ test("a draft classification is not counted as a manager-confirmed repeat or att
   assert.equal(result.causeMix.unknown, 1, "an unreviewed draft remains unknown until manager attribution is recorded");
 });
 
+test("confirmed-repeat coaching groups 30/90-day counts by prior tech and manager cause within one store", async () => {
+  const review = service();
+  let state = { records: [] };
+  const save = async (storeCode, ro, date, classification, cause, priorTech, currentTech) => {
+    const result = await review.saveCase({
+      status: classification === "pending" ? "awaiting-manager" : "awaiting-action",
+      intake: { currentRo: ro, concernDiscriminator: "synthetic-concern", intakeDate: date,
+        previousTechnicianCode: priorTech, currentTechnicianCode: currentTech },
+      manager: { classification, cause, reviewer: classification === "pending" ? "" : "Synthetic Manager",
+        reviewedAt: classification === "pending" ? "" : date }
+    }, { state, storeCode, now: `${date}T12:00:00.000Z`, persist: async next => { state = next; } });
+    return result.record;
+  };
+  const recentOne = await save("SYN-STORE-A", "SYN-RO-501", "2026-12-16", "confirmed-repeat", "workmanship", "SYN-TECH-P1", "SYN-TECH-C1");
+  const recentTwo = await save("SYN-STORE-A", "SYN-RO-502", "2026-12-01", "confirmed-repeat", "workmanship", "SYN-TECH-P1", "SYN-TECH-C2");
+  const unknownPrior = await save("SYN-STORE-A", "SYN-RO-503", "2026-12-10", "confirmed-repeat", "parts-process", "", "SYN-TECH-P1");
+  const older = await save("SYN-STORE-A", "SYN-RO-504", "2026-11-10", "confirmed-repeat", "diagnosis", "SYN-TECH-P2", "SYN-TECH-C3");
+  await save("SYN-STORE-A", "SYN-RO-505", "2026-12-14", "pending", "unknown", "SYN-TECH-P1", "SYN-TECH-C1");
+  await save("SYN-STORE-A", "SYN-RO-506", "2026-12-13", "unrelated", "other", "SYN-TECH-P1", "SYN-TECH-C1");
+  await save("SYN-STORE-B", "SYN-RO-507", "2026-12-12", "confirmed-repeat", "workmanship", "SYN-TECH-P1", "SYN-TECH-C1");
+
+  const result = review.summary(state, "SYN-STORE-A", "2026-12-16");
+  const recent = result.confirmedRepeatByPriorTechnicianAndCause.last30Days;
+  const ninety = result.confirmedRepeatByPriorTechnicianAndCause.last90Days;
+  const lookup = (groups, tech, cause) => groups.find(group => group.priorTechnicianCode === tech && group.cause === cause);
+  const p1Workmanship = lookup(recent, "SYN-TECH-P1", "workmanship");
+  assert.equal(p1Workmanship.count, 2, "different current technicians do not split prior-tech counts");
+  assert.deepEqual([...p1Workmanship.caseIds], [recentOne.caseId, recentTwo.caseId]);
+  assert.equal(lookup(recent, "", "parts-process").count, 1, "unknown prior technician and parts/process stay explicit");
+  assert.equal(lookup(recent, "SYN-TECH-P2", "diagnosis"), undefined, "36-day-old confirmed repeats are outside 30 days");
+  assert.equal(lookup(ninety, "SYN-TECH-P2", "diagnosis").caseIds[0], older.caseId);
+  assert.equal(ninety.reduce((sum, group) => sum + group.count, 0), 4,
+    "pending, unrelated, and another Workspace's cases do not enter confirmed-repeat counts");
+  assert.equal(result.caseCounts30Days, 5, "all recent intake counts remain separate from confirmed repeats");
+  assert.equal(result.confirmedRepeatCases, 4, "overall confirmed repeat count is separate from rolling counts");
+  assert.ok(!JSON.stringify(result.confirmedRepeatByPriorTechnicianAndCause).includes("SYN-TECH-C1"),
+    "groups never attribute counts to the current technician");
+});
+
 test("dashboard binds draft saves to the connected Workspace and durable state writer", () => {
   assert.match(app, /saveRepeatRepairDraft:\s*async input/);
   assert.match(app, /MoonDogRepeatRepairReview\.saveDraft\(input/);
@@ -207,6 +246,9 @@ test("dashboard binds draft saves to the connected Workspace and durable state w
   const css = fs.readFileSync(path.join(__dirname, "..", "assets", "repeat-repair-review.css"), "utf8");
   assert.match(ui, /caseId: \$\("repeatRepairExisting"\)\.value \|\| currentId/);
   assert.match(html, /data-view="repeat-repair"/);
+  assert.match(html, /id="repeatRepairConfirmedGroups"/);
+  assert.match(ui, /selectedBreakdown/);
+  assert.match(ui, /renderCases\(fresh\)/, "selecting a summary group narrows the manager case list");
   assert.match(html, /<details id="rrTechStage"/);
   assert.match(html, /<details id="rrManagerStage"/);
   assert.match(html, /Customer · local only/);

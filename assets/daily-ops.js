@@ -2194,6 +2194,7 @@
   let currentId = "";
   let openRoSource = null;
   let formRevision = 0;
+  let selectedBreakdown = null;
   const value = id => $(id).value;
   const setValue = (id, data, field, fallback = "") => { $(id).value = data?.[field] ?? fallback; };
   const text = value => String(value ?? "").trim();
@@ -2303,6 +2304,9 @@
   }
   function renderSummary() {
     const summary = api.repeatRepairSummary();
+    renderSummaryData(summary);
+  }
+  function renderSummaryData(summary) {
     const container = $("repeatRepairSummary");
     container.replaceChildren();
     const metrics = [
@@ -2327,8 +2331,50 @@
     const note = document.createElement("p"); note.className = "repeat-review-note repeat-review-date-basis";
     note.textContent = summary.trendBasis; container.append(note);
   }
-  function renderCases() {
-    const summary = api.repeatRepairSummary();
+  function breakdownGroups(summary, days) {
+    const key = days === 30 ? "last30Days" : "last90Days";
+    return summary.confirmedRepeatByPriorTechnicianAndCause?.[key] || [];
+  }
+  function renderConfirmedRepeatGroups(summary) {
+    const container = $("repeatRepairConfirmedGroups");
+    container.replaceChildren();
+    for (const [days, label] of [[30, "Last 30 intake days"], [90, "Last 90 intake days"]]) {
+      const section = document.createElement("section"); section.className = "repeat-review-group-period";
+      const heading = document.createElement("h3"); heading.textContent = label; section.append(heading);
+      const groups = breakdownGroups(summary, days);
+      if (!groups.length) {
+        const empty = document.createElement("p"); empty.className = "repeat-review-group-empty";
+        empty.textContent = "No manager-confirmed repeats in this period."; section.append(empty);
+      } else {
+        const list = document.createElement("div"); list.className = "repeat-review-group-list";
+        for (const group of groups) {
+          const active = selectedBreakdown?.days === days &&
+            selectedBreakdown.priorTechnicianCode === group.priorTechnicianCode && selectedBreakdown.cause === group.cause;
+          const button = document.createElement("button"); button.type = "button";
+          button.className = "repeat-review-group"; button.setAttribute("aria-pressed", String(Boolean(active)));
+          const label = group.priorTechnicianCode || "Unknown prior technician";
+          button.textContent = `Prior technician: ${label} · Manager cause: ${causeLabel(group.cause)} · ${group.count} ${group.count === 1 ? "case" : "cases"}`;
+          button.addEventListener("click", () => {
+            selectedBreakdown = { days, priorTechnicianCode: group.priorTechnicianCode, cause: group.cause };
+            const fresh = api.repeatRepairSummary();
+            renderConfirmedRepeatGroups(fresh); renderCases(fresh);
+            $("repeatRepairGroupFilter").textContent = `Showing ${group.count} manager-confirmed repeat case${group.count === 1 ? "" : "s"} from the ${days}-day intake window. Current technician and all/pending intake counts are not used for this grouping.`;
+            $("repeatRepairClearGroup").hidden = false;
+            document.querySelector(".repeat-review-cases")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          list.append(button);
+        }
+        section.append(list);
+      }
+      container.append(section);
+    }
+    const active = Boolean(selectedBreakdown);
+    $("repeatRepairClearGroup").hidden = !active;
+    $("repeatRepairGroupFilter").textContent = active
+      ? `Filtered by last ${selectedBreakdown.days} intake days · prior technician ${selectedBreakdown.priorTechnicianCode || "Unknown"} · cause ${causeLabel(selectedBreakdown.cause)}.`
+      : "Counts include only manager-reviewed confirmed repeats. Select a group to review its findings; pending and unrelated intakes remain in the manager queue below.";
+  }
+  function renderCases(summary = api.repeatRepairSummary()) {
     const list = $("repeatRepairCases");
     const existing = $("repeatRepairExisting");
     const selectedCaseId = currentId || existing.value;
@@ -2338,7 +2384,19 @@
       const empty = document.createElement("p"); empty.className = "empty"; empty.textContent = "No repeat-repair cases in this Workspace."; list.append(empty); return;
     }
     const fragment = document.createDocumentFragment();
-    for (const record of summary.cases) {
+    let displayedCases = summary.cases;
+    if (selectedBreakdown) {
+      const group = breakdownGroups(summary, selectedBreakdown.days).find(item =>
+        item.priorTechnicianCode === selectedBreakdown.priorTechnicianCode && item.cause === selectedBreakdown.cause);
+      const caseIds = new Set(group?.caseIds || []);
+      displayedCases = summary.cases.filter(record => caseIds.has(record.caseId));
+    }
+    if (!displayedCases.length) {
+      const empty = document.createElement("p"); empty.className = "empty";
+      empty.textContent = selectedBreakdown ? "No cases match this confirmed-repeat group now." : "No repeat-repair cases in this Workspace.";
+      list.append(empty); return;
+    }
+    for (const record of displayedCases) {
       const intake = record.intake || {}, manager = record.manager || {}, tech = record.technician || {};
       const option = new Option(`RO ${intake.currentRo} · ${intake.concernDiscriminator} · ${statusLabel(record.status)}`, record.caseId);
       existing.add(option);
@@ -2368,7 +2426,8 @@
     const connected = Boolean(api.model.root);
     setAvailable(connected);
     buildOpenRoOptions();
-    renderSummary(); renderCases();
+    const summary = api.repeatRepairSummary();
+    renderSummaryData(summary); renderConfirmedRepeatGroups(summary); renderCases(summary);
     if (!connected) setStatus("Connect the store Workspace to create or review local cases.");
   }
   async function save(draftOnly) {
@@ -2385,7 +2444,7 @@
         ? "Saved and verified in this Workspace, but the local activity log did not update."
         : draftOnly ? "Draft saved and verified in this Workspace." : "Review saved and verified in this Workspace.",
       result.historyLogged === false ? "error" : "success");
-      renderCases(); renderSummary();
+      render();
       const saved = api.repeatRepairDrafts().find(item => item.caseId === currentId);
       if (formUnchanged && saved) setCase(saved);
     } catch (error) {
@@ -2423,6 +2482,7 @@
   });
   $("repeatRepairOpenRo").addEventListener("change", fillFromOpenRo);
   $("repeatRepairSaveDraft").addEventListener("click", () => save(true));
+  $("repeatRepairClearGroup").addEventListener("click", () => { selectedBreakdown = null; render(); });
   form.addEventListener("submit", event => { event.preventDefault(); save(false); });
   document.querySelector('[data-view="repeat-repair"]')?.addEventListener("click", () => queueMicrotask(render));
   $("rrClassification").addEventListener("change", () => {
