@@ -219,6 +219,27 @@
     const managerReviewed = item => item.status !== "draft" && item.manager.classification !== "pending" &&
       Boolean(item.manager.reviewer && item.manager.reviewedAt);
     const confirmed = cases.filter(item => managerReviewed(item) && item.manager.classification === "confirmed-repeat");
+    const confirmedRepeatGroups = days => {
+      const from = cutoff(days);
+      const groups = new Map();
+      for (const item of confirmed) {
+        const intakeDate = item.intake.intakeDate;
+        if (!intakeDate || intakeDate < from || intakeDate > today) continue;
+        const priorTechnicianCode = text(item.intake.previousTechnicianCode, 80);
+        const technicianKey = priorTechnicianCode || "\u0000unknown";
+        const cause = MANAGER_CAUSES.includes(item.manager.cause) ? item.manager.cause : "unknown";
+        const key = JSON.stringify([technicianKey, cause]);
+        let group = groups.get(key);
+        if (!group) {
+          group = { priorTechnicianCode, cause, count: 0, caseIds: [] };
+          groups.set(key, group);
+        }
+        group.count += 1;
+        group.caseIds.push(item.caseId);
+      }
+      return [...groups.values()].sort((a, b) =>
+        a.priorTechnicianCode.localeCompare(b.priorTechnicianCode) || a.cause.localeCompare(b.cause));
+    };
     const causeMix = Object.fromEntries(MANAGER_CAUSES.map(cause => [cause,
       cases.filter(item => (managerReviewed(item) ? item.manager.cause : "unknown") === cause).length
     ]));
@@ -227,6 +248,10 @@
       totalCases: cases.length,
       awaitingReviewOrAction,
       confirmedRepeatCases: confirmed.length,
+      confirmedRepeatByPriorTechnicianAndCause: {
+        last30Days: confirmedRepeatGroups(30),
+        last90Days: confirmedRepeatGroups(90)
+      },
       causeMix,
       caseCounts30Days: countSince(cutoff(30)),
       caseCounts90Days: countSince(cutoff(90)),
