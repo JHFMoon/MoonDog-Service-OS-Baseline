@@ -117,6 +117,11 @@ const snapshot=async page=>page.evaluate(async()=>{
  }
  await walk(ws);return {pointer:p,files:files.sort(),lifecycle:{recovery:lifecycle.recovery,revision:lifecycle.revision,diagnostics:lifecycle.diagnostics,dailyHistory:Object.fromEntries(Object.entries(lifecycle.dailyHistory).sort())}};
 });
+const browserSoftwareSelection=async page=>page.evaluate(async()=>{
+ const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+ const {inspectActiveBrowserSoftware}=await import('./modules/browser_software_selection.mjs');
+ return await inspectActiveBrowserSoftware({storage:navigator.storage,crypto,storeId:pointer.storeId});
+});
 const readOperational=async page=>page.evaluate(async({requireManualRo,periodEnd})=>{
  const p=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
  let d=await navigator.storage.getDirectory();
@@ -845,40 +850,71 @@ try{
   assert.equal(await page.locator('#installBeta').isEnabled(),true,
    'Pinned official Beta must be authenticated before update is offered.');
   if(advancedRecovery){
-   // Inject faults at the app's fetch boundary. BrowserContext routing does not
-   // intercept fetches handled by an installed service worker, so a network
-   // route here could let the real package install succeed while the harness
-   // waits forever for a refusal.
+   // Inject only the package request the PWA transport actually makes: it pins
+   // the package JSON to the main SHA already verified against site-version.json.
+   // BrowserContext routing does not intercept fetches handled by a service
+   // worker, so inject at the page fetch boundary instead.
    const originalHref=await page.locator('#openApp').getAttribute('href');
+   const originalSelection=await browserSoftwareSelection(page);
+   assert.equal(originalSelection,null,'The original Stable software must be selected before Beta fault injection.');
+   const offerText=await page.locator('#betaStatus').innerText();
+   const offer=offerText.match(/Verified Beta (\d+\.\d+\.\d+-beta\.\d+) available from published main ([a-f0-9]{12})/);
+   assert.ok(offer,'A verified Beta offer from the expected published main must be visible before fault injection.');
+   assert.equal(offer[2],sha.slice(0,12),'Beta offer must come from the exact published main SHA.');
+   const packageUrl=`https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/${sha}/updates/packages/moondog-${offer[1]}.json`;
    for(const fault of ['download','checksum']){
-    await page.evaluate(fault=>{
+    const expectedFailure=fault==='download'?'Untrusted Beta release response or redirect.':'Pinned Beta package SHA-256 mismatch.';
+    await page.evaluate(({fault,packageUrl})=>{
      const originalFetch=globalThis.fetch;
-     const probe={originalFetch,intercepted:0};
+     const probe={originalFetch,expectedPackageUrl:packageUrl,intercepted:0,interceptedUrl:null,responseStatus:null};
      globalThis.__moondogPackageFaultProbe=probe;
      globalThis.fetch=async function(input,init){
       const value=typeof input==='string'?input:input?.url||'';
       let target;try{target=new URL(value);}catch{}
-      if(target?.origin==='https://raw.githubusercontent.com'&&
-         /^\/JHFMoon\/MoonDog-Service-OS-Baseline\/(?:main|v\d+\.\d+\.\d+)\/updates\/packages\/moondog-[^/]+\.json$/.test(target.pathname)){
+      if(target?.href===packageUrl){
        probe.intercepted++;
-       return fault==='download'?new Response('',{status:503}):
+       probe.interceptedUrl=target.href;
+       const response=fault==='download'?new Response('',{status:503}):
         new Response('{}',{status:200,headers:{'content-type':'application/json'}});
+       // Production transport rejects responses whose URL differs from the
+       // pinned request. Preserve the fetch response URL so the checksum case
+       // reaches the actual package hash verifier.
+       Object.defineProperty(response,'url',{value:target.href});
+       probe.responseStatus=response.status;
+       return response;
       }
       return originalFetch.call(this,input,init);
      };
-    },fault);
+    },{fault,packageUrl});
     try{
      await page.locator('#installBeta').click();
-     await page.waitForFunction(fault=>{
-      const text=document.querySelector('#betaStatus').textContent;
-      return /Beta installation was refused or incomplete/.test(text)&&
-       (fault!=='checksum'||text.includes('SHA-256 mismatch'));
-     },fault,{timeout:120000});
-     const intercepted=await page.evaluate(()=>globalThis.__moondogPackageFaultProbe?.intercepted||0);
-     console.log(JSON.stringify({updateFaultObserved:fault,intercepted,status:await page.locator('#betaStatus').innerText()}));
-     assert.ok(intercepted>0,'Fault must affect an actual pinned public package request');
-     if(fault==='checksum')assert.match(await page.locator('#betaStatus').innerText(),/SHA-256 mismatch/);
+     try{
+      await page.waitForFunction(({expectedFailure})=>{
+       const text=document.querySelector('#betaStatus')?.textContent||'';
+       return text.includes('Beta installation was refused or incomplete')&&text.includes(expectedFailure);
+      },{expectedFailure},{timeout:30000});
+     }catch(error){
+      const evidence=await page.evaluate(()=>{
+       const probe=globalThis.__moondogPackageFaultProbe;
+       return {intercepted:probe?.intercepted||0,interceptedUrl:probe?.interceptedUrl||null,
+        responseStatus:probe?.responseStatus??null,status:document.querySelector('#betaStatus')?.innerText||''};
+      });
+      console.error(JSON.stringify({updateFaultFailure:fault,expectedPackageUrl:packageUrl,expectedFailure,...evidence}));
+      throw error;
+     }
+     const evidence=await page.evaluate(()=>{
+      const probe=globalThis.__moondogPackageFaultProbe;
+      return {intercepted:probe?.intercepted||0,interceptedUrl:probe?.interceptedUrl||null,
+       responseStatus:probe?.responseStatus??null,status:document.querySelector('#betaStatus')?.innerText||''};
+     });
+     console.log(JSON.stringify({updateFaultObserved:fault,expectedPackageUrl:packageUrl,...evidence}));
+     assert.equal(evidence.intercepted,1,'Fault must affect exactly the pinned public package request.');
+     assert.equal(evidence.interceptedUrl,packageUrl,'Fault must match the exact package authority.');
+     assert.equal(evidence.responseStatus,fault==='download'?503:200,'Synthetic fault response status mismatch.');
+     assert.ok(evidence.status.includes('Beta installation was refused or incomplete'));
+     assert.ok(evidence.status.includes(expectedFailure),'The production refusal reason must match the injected fault.');
      assert.equal(await page.locator('#openApp').getAttribute('href'),originalHref,'Refused update must retain original software authority');
+     assert.deepEqual(await browserSoftwareSelection(page),originalSelection,'Refused update must preserve the active software selector.');
      assert.deepEqual(await snapshot(page),beforeBeta,'Refused update must preserve every original Workspace byte');
     }finally{
      await page.evaluate(()=>{const probe=globalThis.__moondogPackageFaultProbe;if(probe){globalThis.fetch=probe.originalFetch;delete globalThis.__moondogPackageFaultProbe;}});
