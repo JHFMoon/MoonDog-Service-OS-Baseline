@@ -7,14 +7,16 @@ import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {createHash} from 'node:crypto';
 const NAME='Example Motors (SYNTHETIC TEST ONLY)',CODE='9003';
-const storeDateParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part=>[part.type,part.value]));
+const storeDateParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(part=>[part.type,part.value]));
 const REPORT_DATE=`${storeDateParts.year}-${storeDateParts.month}-${storeDateParts.day}`;
 const REPORT_START=`${storeDateParts.year}-${storeDateParts.month}-01`;
 const REPORT_MONTH_END=new Date(Date.UTC(Number(storeDateParts.year),Number(storeDateParts.month),0)).toISOString().slice(0,10);
 function weekdaysInRange(start,end){let count=0;for(let date=new Date(start+'T00:00:00Z');date<=new Date(end+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+1))if(date.getUTCDay()!==0&&date.getUTCDay()!==6)count++;return count;}
 const SAPR_DAYS_COMPLETED=weekdaysInRange(REPORT_START,REPORT_DATE),SAPR_DAYS_TOTAL=weekdaysInRange(REPORT_START,REPORT_MONTH_END);
 if(SAPR_DAYS_COMPLETED<1)throw new Error('The enrolled current-month pace proof requires at least one completed synthetic store workday.');
-const GROSS=100*SAPR_DAYS_COMPLETED,PACE=GROSS/SAPR_DAYS_COMPLETED*SAPR_DAYS_TOTAL;
+const reportWeekday=new Date(REPORT_DATE+'T00:00:00Z').getUTCDay(),storeHour=Number(storeDateParts.hour);
+const SAPR_DAYS_WORKED=SAPR_DAYS_COMPLETED-(storeHour<18&&reportWeekday!==0&&reportWeekday!==6?0.5:0);
+const GROSS=100*SAPR_DAYS_WORKED,PACE=GROSS/SAPR_DAYS_WORKED*SAPR_DAYS_TOTAL;
 const reportUsDate=value=>{const [year,month,day]=value.split('-');return `${Number(month)}/${Number(day)}/${year}`;};
 const POINTER='moondog-pwa-synthetic-preview-pointer-v1';
 async function until(page,predicate,arg,timeout=45000){
