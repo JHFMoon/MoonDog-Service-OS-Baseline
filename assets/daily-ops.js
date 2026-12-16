@@ -1103,6 +1103,57 @@
     if(day.outcome.status==='no-pack-prepared')return'No pack was prepared for this service day.';
     return'No further action recorded.';
   }
+  const TOMORROW_PREP_PATTERN_LABELS=Object.freeze({
+    unscored:'Not scored · 0 reviewed',
+    'sample-limited':'Sample limited · not classified',
+    'none-observed':'No missed items recorded in this sample',
+    'single-date-only':'Misses on one service date only · not recurring',
+    recurring:'Repeated on multiple service dates · review context before coaching',
+    systemic:'Systemic pattern · minimum thresholds met across advisor codes',
+    'repeated-under-one-advisor':'Repeated under one advisor code · systemic threshold not met',
+    'not-systemic':'Repeat observed · systemic threshold not met'
+  });
+  function renderTomorrowPrepPatterns(host,events,endDate){
+    const summary=engine.tomorrowPrepPatternSummary(events,endDate),section=document.createElement('section');
+    section.className='tomorrow-prep-patterns';section.setAttribute('aria-label','Power Pack coaching patterns');
+    const heading=document.createElement('h3');heading.textContent='Power Pack coaching patterns';section.append(heading);
+    const period=document.createElement('p');period.className='tomorrow-prep-pattern-note';
+    period.textContent=`Confirmed end-of-day results from ${summary.startDate} through ${summary.endDate} · existing Workspace history only.`;section.append(period);
+    const coverage=document.createElement('p');coverage.className='tomorrow-prep-pattern-coverage';
+    coverage.textContent=`Reviewed outcomes: ${summary.team.reviewed} · Unreviewed appointments: ${summary.team.unreviewed} (unscored) · No pack prepared: ${summary.noPackDates} date${summary.noPackDates===1?'':'s'} · Selected dates without a confirmed batch: ${summary.missingBatchDates} (unscored; not assigned to advisors).`;
+    if(summary.unattributedReviewed||summary.unattributedUnreviewed)
+      coverage.textContent+=` Advisor code unavailable: ${summary.unattributedReviewed} reviewed, ${summary.unattributedUnreviewed} unreviewed; excluded from advisor detail.`;
+    section.append(coverage);
+    const thresholds=document.createElement('p');thresholds.className='tomorrow-prep-pattern-note';
+    thresholds.textContent='Counts are reviewed misses, not fault findings. Repeated requires at least 2 service dates and 5 reviewed appointments for an advisor. Systemic requires at least 10 team reviews, 3 misses across 2 service dates, and 2 advisor codes with at least 5 reviews each. Smaller samples remain unclassified.';
+    section.append(thresholds);
+    if(!summary.datesWithRecords){
+      const empty=document.createElement('p');empty.className='tomorrow-prep-pattern-empty';empty.textContent='No confirmed Power Pack results in this window. Nothing is scored.';section.append(empty);
+    }else{
+      const grid=document.createElement('div');grid.className='tomorrow-prep-pattern-grid';
+      for(const [reason,label] of TOMORROW_PREP_REASONS){
+        const team=summary.team.reasons[reason],card=document.createElement('article');
+        card.className='tomorrow-prep-pattern-card';card.dataset.reason=reason;
+        const title=document.createElement('h4');title.textContent=label;card.append(title);
+        const teamLine=document.createElement('p');teamLine.className='tomorrow-prep-pattern-team';teamLine.textContent=summary.team.reviewed
+          ?`Team: ${team.misses} miss${team.misses===1?'':'es'} / ${summary.team.reviewed} reviewed outcomes · ${TOMORROW_PREP_PATTERN_LABELS[team.pattern]}`
+          :'Team: Not scored · 0 reviewed outcomes.';
+        card.append(teamLine);
+        const advisorList=document.createElement('ul');advisorList.className='tomorrow-prep-pattern-advisors';
+        for(const advisor of summary.advisors){
+          const metric=advisor.reasons[reason],item=document.createElement('li');item.dataset.advisorCode=advisor.advisorCode;
+          item.textContent=advisor.reviewed
+            ?`Advisor ${advisor.advisorCode}: ${metric.misses} miss${metric.misses===1?'':'es'} / ${advisor.reviewed} reviewed · ${TOMORROW_PREP_PATTERN_LABELS[metric.pattern]}`
+            :`Advisor ${advisor.advisorCode}: Not scored · 0 reviewed; ${advisor.unreviewed} unreviewed.`;
+          advisorList.append(item);
+        }
+        if(!summary.advisors.length){const item=document.createElement('li');item.textContent='No advisor-scoped reviewed outcomes.';advisorList.append(item);}
+        card.append(advisorList);grid.append(card);
+      }
+      section.append(grid);
+    }
+    host.append(section);
+  }
   async function recordTomorrowPrep(details){
     const root=model.root;
     if(!root||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==root)
@@ -1141,6 +1192,7 @@
     if(!model.root||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==model.root){
       const disconnected=document.createElement('p');disconnected.className='tomorrow-prep-hint';disconnected.textContent='Connect the intended Workspace to enter or review a pack.';section.append(disconnected);host.append(section);return;
     }
+    renderTomorrowPrepPatterns(section,events,selectedDate);
     date.addEventListener('change',()=>{
       const value=date.value;
       if(!validServiceDate(value)){date.value=selectedDate;return;}
