@@ -1218,6 +1218,22 @@
       if(batchLocked){time.disabled=true;advisor.disabled=true;remove.hidden=true;}
       row.append(idLabel,time,advisor,remove);rows.append(row);
     };
+    const sourceRoot=model.root,sourceAppointments=model.appointments?.days?.[selectedDate]?.appointments||[];
+    const reuse=button('Reuse local appointments for this date',()=>{
+      if(!sourceRoot||model.root!==sourceRoot||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==sourceRoot){
+        status.textContent='Not loaded: reconnect the intended Workspace before reusing its local appointments.';return;
+      }
+      const currentAppointments=model.appointments?.days?.[selectedDate]?.appointments||[];
+      const prepared=engine.tomorrowPrepPrefillAppointments(currentAppointments,advisors.map(person=>String(person.number)),
+        ()=>`appt_${crypto.randomUUID()}`);
+      if(!prepared.appointments.length){status.textContent='Not loaded: no local appointments have both a valid time and configured advisor.';return;}
+      const hasDraft=[...rows.children].some(row=>row.querySelector('input[type=time]').value||row.querySelector('select').value);
+      if(hasDraft&&!globalThis.confirm('Replace the current unsaved rows with local appointments for this date?'))return;
+      rows.replaceChildren();prepared.appointments.forEach(addAppointmentRow);
+      status.textContent=`Draft loaded: ${prepared.appointments.length} local appointments; ${prepared.omitted} omitted as duplicate, reassigned, or unusable. Save the issued batch to keep it in this Workspace.`;
+    },'secondary');
+    if(batchLocked||!sourceAppointments.length)reuse.hidden=true;
+    section.append(reuse);
     (day.batch||[]).forEach(addAppointmentRow);
     if(!batchLocked)addAppointmentRow();
     const batchActions=document.createElement('div');batchActions.className='tomorrow-prep-actions';
