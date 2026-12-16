@@ -822,15 +822,28 @@ try{
   assert.equal(await page.locator('#installBeta').isEnabled(),true,
    'Pinned official Beta must be authenticated before update is offered.');
   if(advancedRecovery){
-   // Fault only public package delivery; exercise the unchanged published
-   // Install button and verifier, never substitute candidate application code.
-   const packageRoute=url=>{try{const value=new URL(url);return value.origin==='https://raw.githubusercontent.com'&&/^\/JHFMoon\/MoonDog-Service-OS-Baseline\/(?:main|v\d+\.\d+\.\d+)\/updates\/packages\/moondog-[^/]+\.json$/.test(value.pathname);}catch{return false;}};
+   // Inject faults at the app's fetch boundary. BrowserContext routing does not
+   // intercept fetches handled by an installed service worker, so a network
+   // route here could let the real package install succeed while the harness
+   // waits forever for a refusal.
    const originalHref=await page.locator('#openApp').getAttribute('href');
    for(const fault of ['download','checksum']){
-    let intercepted=0;
-    const handler=async route=>{intercepted++;await route.fulfill({status:fault==='download'?503:200,
-     contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{}'});};
-    await context.route(packageRoute,handler);
+    await page.evaluate(fault=>{
+     const originalFetch=globalThis.fetch;
+     const probe={originalFetch,intercepted:0};
+     globalThis.__moondogPackageFaultProbe=probe;
+     globalThis.fetch=async function(input,init){
+      const value=typeof input==='string'?input:input?.url||'';
+      let target;try{target=new URL(value);}catch{}
+      if(target?.origin==='https://raw.githubusercontent.com'&&
+         /^\/JHFMoon\/MoonDog-Service-OS-Baseline\/(?:main|v\d+\.\d+\.\d+)\/updates\/packages\/moondog-[^/]+\.json$/.test(target.pathname)){
+       probe.intercepted++;
+       return fault==='download'?new Response('',{status:503}):
+        new Response('{}',{status:200,headers:{'content-type':'application/json'}});
+      }
+      return originalFetch.call(this,input,init);
+     };
+    },fault);
     try{
      await page.locator('#installBeta').click();
      await page.waitForFunction(fault=>{
@@ -838,12 +851,15 @@ try{
       return /Beta installation was refused or incomplete/.test(text)&&
        (fault!=='checksum'||text.includes('SHA-256 mismatch'));
      },fault,{timeout:120000});
+     const intercepted=await page.evaluate(()=>globalThis.__moondogPackageFaultProbe?.intercepted||0);
      console.log(JSON.stringify({updateFaultObserved:fault,intercepted,status:await page.locator('#betaStatus').innerText()}));
      assert.ok(intercepted>0,'Fault must affect an actual pinned public package request');
      if(fault==='checksum')assert.match(await page.locator('#betaStatus').innerText(),/SHA-256 mismatch/);
      assert.equal(await page.locator('#openApp').getAttribute('href'),originalHref,'Refused update must retain original software authority');
      assert.deepEqual(await snapshot(page),beforeBeta,'Refused update must preserve every original Workspace byte');
-    }finally{await context.unroute(packageRoute,handler);}
+    }finally{
+     await page.evaluate(()=>{const probe=globalThis.__moondogPackageFaultProbe;if(probe){globalThis.fetch=probe.originalFetch;delete globalThis.__moondogPackageFaultProbe;}});
+    }
    }
    console.log(JSON.stringify({failedUpdateDownloadRefused:true,corruptUpdateChecksumRefused:true,originalSoftwareSelected:true,workspaceByteExact:true}));
   }
