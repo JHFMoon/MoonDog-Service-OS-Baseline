@@ -101,6 +101,7 @@ async function waitForRepeatReviewStatus(page,caseId,status){
     submitStatus:window.__repeatRepairSubmitStatus||'missing',
     immediateMemoryStatus:window.__repeatRepairImmediateMemoryStatus||'missing',
     statusEvents:window.__repeatRepairStatusEvents||[],
+    statusAssignments:window.__repeatRepairStatusAssignments||[],
     reviewSavedBefore:Boolean(window.__repeatRepairFeedbackBefore?.startsWith('Review saved')),
     reviewSavedAfter:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false,
     feedbackChanged:window.__repeatRepairFeedbackBefore!==document.querySelector('#repeatRepairFeedback')?.textContent};
@@ -108,6 +109,28 @@ async function waitForRepeatReviewStatus(page,caseId,status){
   console.log(JSON.stringify({repeatRepairStatusWaitReadback:proof}));
   throw error;
  }
+}
+async function waitForRepeatReviewHistoryCount(page,expected){
+ const deadline=Date.now()+30000;let count=0;
+ while(Date.now()<deadline){
+  count=await page.evaluate(async()=>{
+   const pointer=JSON.parse(localStorage.getItem('moondog-pwa-synthetic-preview-pointer-v1'));
+   let directory=await navigator.storage.getDirectory();
+   for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])
+    directory=await directory.getDirectoryHandle(part);
+   let total=0;
+   for await(const[name,handle]of directory.entries())if(name.endsWith('.json')){
+    const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')total+=1;
+   }
+   return total;
+  });
+  if(count>=expected)return;
+  await page.waitForTimeout(100);
+ }
+ const feedback=await page.locator('#repeatRepairFeedback').textContent();
+ console.log(JSON.stringify({repeatRepairHistoryWaitReadback:{expected,count,
+  activityLogReportedFailure:feedback?.includes('local activity log did not update')||false}}));
+ throw Error('Repeat Repair activity log did not reach the expected event count.');
 }
 async function shellProof(page){
  return page.evaluate(()=>new Promise((resolve,reject)=>{
@@ -630,12 +653,19 @@ try{
    const form=document.querySelector('#repeatRepairForm');
    window.__repeatRepairSubmitEvents=0;
    window.__repeatRepairStatusEvents=[];
+   window.__repeatRepairStatusAssignments=[];
    window.__repeatRepairSubmitStatus='';
    window.__repeatRepairStatusAtInstrumentation=document.querySelector('#rrStatus')?.value||'';
    window.__repeatRepairStatusAtClick='';
    window.__repeatRepairImmediateMemoryStatus='';
    window.__repeatRepairFeedbackBefore=document.querySelector('#repeatRepairFeedback')?.textContent||'';
    const status=document.querySelector('#rrStatus');
+   const descriptor=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
+   Object.defineProperty(status,'value',{configurable:true,get(){return descriptor.get.call(this);},set(next){
+    const frame=(new Error().stack||'').split('\n').find(line=>line.includes('repeat-repair-ui.js'))||'unknown';
+    window.__repeatRepairStatusAssignments.push({status:String(next),source:frame.includes('repeat-repair-ui.js')?'repeat-repair-ui.js':'unknown'});
+    return descriptor.set.call(this,next);
+   }});
    status?.addEventListener('input',()=>window.__repeatRepairStatusEvents.push('input:'+status.value),true);
    status?.addEventListener('change',()=>window.__repeatRepairStatusEvents.push('change:'+status.value),true);
    form?.addEventListener('reset',()=>window.__repeatRepairStatusEvents.push('reset'),true);
@@ -654,6 +684,7 @@ try{
   await page.locator('#rrStatus').selectOption('awaiting-action');
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
+  await waitForRepeatReviewHistoryCount(page,4);
   const managerReviewReadback=await page.evaluate(caseId=>{
    const record=globalThis.__moondogDaily.repeatRepairDrafts().find(item=>item.caseId===caseId);
    return {status:record?.status||'missing',classification:record?.manager?.classification||'missing',
@@ -678,6 +709,7 @@ try{
   await page.locator('#rrStatus').selectOption('closed');
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await waitForRepeatReviewStatus(page,secondRepeatCase.caseId,'closed');
+  await waitForRepeatReviewHistoryCount(page,5);
   await page.waitForFunction(()=>[...document.querySelectorAll('#repeatRepairSummary li')].some(item=>item.textContent==='Unknown / pending: 1'));
   const repeatSummary=await page.locator('#repeatRepairSummary').innerText();
   assert.match(repeatSummary,/Confirmed repeat cases\s+1/);
