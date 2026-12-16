@@ -514,7 +514,17 @@ try{
   console.log(JSON.stringify({overlappingRo:'900001',manualOwnerAndActionSaved:true,manualOverridesSurviveSourceRefresh:true,
    weekendWorklistRows:coverageReadback.count,weekendWorklistCoveragePersisted:true}));
   await page.setViewportSize({width:390,height:844});
-  await page.getByRole('button',{name:'Repeat Repair Review',exact:true}).click();
+  const repeatRepairNavProbe=await page.evaluate(()=>{
+   const nav=document.querySelector('nav[aria-label="Main navigation"] [data-view="repeat-repair"]');
+   const route=location.pathname.match(/\/store\/[^/]+\/[a-f0-9]{64}\/(\d+\.\d+\.\d+(?:-beta\.\d+)?)\//);
+   return {routeVersion:route?.[1]||'unknown',navPresent:!!nav,navVisible:!!nav&&nav.getClientRects().length>0,
+    schemaLoaded:!!globalThis.MoonDogRepeatRepairReview,uiLoaded:!!globalThis.MoonDogRepeatRepairUI};
+  });
+  console.log(JSON.stringify({repeatRepairInstallProbe:repeatRepairNavProbe}));
+  assert.equal(repeatRepairNavProbe.navPresent,true,'Installed application package must include Repeat Repair navigation');
+  assert.equal(repeatRepairNavProbe.schemaLoaded,true,'Installed application package must load the Repeat Repair schema');
+  assert.equal(repeatRepairNavProbe.uiLoaded,true,'Installed application package must load the Repeat Repair UI');
+  await page.locator('nav[aria-label="Main navigation"] [data-view="repeat-repair"]').click();
   await page.locator('#view-repeat-repair.active').waitFor({state:'visible'});
   const repeatReviewDate=await page.evaluate(()=>globalThis.__moondogDaily.date());
   const repeatRoId=await page.evaluate(()=>globalThis.__moondogDaily.model.state.records.find(record=>record.ro==='900001')?.id||'');
