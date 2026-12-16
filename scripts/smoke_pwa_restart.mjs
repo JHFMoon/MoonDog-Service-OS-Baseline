@@ -96,8 +96,11 @@ async function waitForRepeatReviewStatus(page,caseId,status){
     formValid:Boolean(form?.checkValidity()),invalidFields:[...form.querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
     formStatus:document.querySelector('#rrStatus')?.value||'missing',
     submitEvents:window.__repeatRepairSubmitEvents||0,
+    statusAtInstrumentation:window.__repeatRepairStatusAtInstrumentation||'missing',
+    statusAtClick:window.__repeatRepairStatusAtClick||'missing',
     submitStatus:window.__repeatRepairSubmitStatus||'missing',
     immediateMemoryStatus:window.__repeatRepairImmediateMemoryStatus||'missing',
+    statusEvents:window.__repeatRepairStatusEvents||[],
     reviewSavedBefore:Boolean(window.__repeatRepairFeedbackBefore?.startsWith('Review saved')),
     reviewSavedAfter:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false,
     feedbackChanged:window.__repeatRepairFeedbackBefore!==document.querySelector('#repeatRepairFeedback')?.textContent};
@@ -626,9 +629,19 @@ try{
   await page.evaluate(caseId=>{
    const form=document.querySelector('#repeatRepairForm');
    window.__repeatRepairSubmitEvents=0;
+   window.__repeatRepairStatusEvents=[];
    window.__repeatRepairSubmitStatus='';
+   window.__repeatRepairStatusAtInstrumentation=document.querySelector('#rrStatus')?.value||'';
+   window.__repeatRepairStatusAtClick='';
    window.__repeatRepairImmediateMemoryStatus='';
    window.__repeatRepairFeedbackBefore=document.querySelector('#repeatRepairFeedback')?.textContent||'';
+   const status=document.querySelector('#rrStatus');
+   status?.addEventListener('input',()=>window.__repeatRepairStatusEvents.push('input:'+status.value),true);
+   status?.addEventListener('change',()=>window.__repeatRepairStatusEvents.push('change:'+status.value),true);
+   form?.addEventListener('reset',()=>window.__repeatRepairStatusEvents.push('reset'),true);
+   form?.querySelector('button[type="submit"]')?.addEventListener('click',()=>{
+    window.__repeatRepairStatusAtClick=status?.value||'';
+   },true);
    form?.addEventListener('submit',()=>{
     window.__repeatRepairSubmitEvents+=1;
     window.__repeatRepairSubmitStatus=document.querySelector('#rrStatus')?.value||'';
