@@ -94,7 +94,11 @@ async function waitForRepeatReviewStatus(page,caseId,status){
     durableCaseFound:Boolean(durableCase),durableStatus:durableCase?.status||'missing',
     selectedCaseMatches:document.querySelector('#repeatRepairExisting')?.value===id,
     formValid:Boolean(form?.checkValidity()),invalidFields:[...form.querySelectorAll(':invalid')].map(field=>field.id).filter(Boolean),
-    reviewSavedMessage:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false};
+    formStatus:document.querySelector('#rrStatus')?.value||'missing',
+    submitEvents:window.__repeatRepairSubmitEvents||0,
+    reviewSavedBefore:Boolean(window.__repeatRepairFeedbackBefore?.startsWith('Review saved')),
+    reviewSavedAfter:document.querySelector('#repeatRepairFeedback')?.textContent.startsWith('Review saved')||false,
+    feedbackChanged:window.__repeatRepairFeedbackBefore!==document.querySelector('#repeatRepairFeedback')?.textContent};
   },[caseId,status]);
   console.log(JSON.stringify({repeatRepairStatusWaitReadback:proof}));
   throw error;
@@ -617,6 +621,12 @@ try{
    managerStageOpen:Boolean(document.querySelector('#rrManagerStage')?.open)
   }),firstRepeatCase.caseId);
   console.log(JSON.stringify({repeatRepairManagerReviewForm:managerReviewFormProbe}));
+  await page.evaluate(()=>{
+   const form=document.querySelector('#repeatRepairForm');
+   window.__repeatRepairSubmitEvents=0;
+   window.__repeatRepairFeedbackBefore=document.querySelector('#repeatRepairFeedback')?.textContent||'';
+   form?.addEventListener('submit',()=>{window.__repeatRepairSubmitEvents+=1;},true);
+  });
   await page.locator('#repeatRepairForm button[type=submit]').click();
   await waitForRepeatReviewStatus(page,firstRepeatCase.caseId,'awaiting-action');
   const managerReviewReadback=await page.evaluate(caseId=>{
