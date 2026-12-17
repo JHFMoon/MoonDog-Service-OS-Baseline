@@ -777,6 +777,10 @@ try{
   const noPackDate=tomorrowPrepExpectedDate=nextDate.toISOString().slice(0,10);
   await serviceDate.fill(monday);
   await page.waitForFunction(date=>{const input=document.querySelector('.tomorrow-prep-date input');return input?.value===date&&!input.disabled;},monday);
+  assert.match(await prep.locator('.tomorrow-prep-hint').innerText(),/No verified local Arrivals rows are saved for this service date.*verified report date.*visit types are not inferred/,
+   'an empty service-date bucket explains that Arrivals remain report-dated and keeps manual confirmation available');
+  assert.equal(await prep.getByRole('button',{name:'Reuse local appointments for this date'}).isVisible(),false,
+   'Tomorrow Prep does not offer reuse without rows in the selected service-date bucket');
   await page.getByRole('button',{name:'Advisor Meeting',exact:true}).click();
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.waitForFunction(date=>document.querySelector('.tomorrow-prep-date input')?.value===date,monday);

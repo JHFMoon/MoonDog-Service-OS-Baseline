@@ -1193,6 +1193,7 @@
       const disconnected=document.createElement('p');disconnected.className='tomorrow-prep-hint';disconnected.textContent='Connect the intended Workspace to enter or review a pack.';section.append(disconnected);host.append(section);return;
     }
     renderTomorrowPrepPatterns(section,events,selectedDate);
+    const sourceRoot=model.root,sourceAppointments=model.appointments?.days?.[selectedDate]?.appointments||[];
     date.addEventListener('change',()=>{
       const value=date.value;
       if(!validServiceDate(value)){date.value=selectedDate;return;}
@@ -1203,7 +1204,10 @@
     });
     const batchTitle=document.createElement('h3');batchTitle.textContent='Morning-issued appointments';section.append(batchTitle);
     const batchNote=document.createElement('p');batchNote.className='tomorrow-prep-hint';
-    batchNote.textContent='Enter only the batch issued this morning. Use local IDs and advisor assignment; customer names and external report aggregates are not used.';section.append(batchNote);
+    batchNote.textContent=sourceAppointments.length
+      ?'Enter only the batch issued this morning. Use local IDs and advisor assignment; customer names and external report aggregates are not used.'
+      :'No verified local Arrivals rows are saved for this service date. Arrivals stay keyed to their verified report date; future service dates and visit types are not inferred. Enter the batch issued for this date and confirm it before saving.';
+    section.append(batchNote);
     const rows=document.createElement('div');rows.className='tomorrow-prep-rows';section.append(rows);
     const batchLocked=Boolean(day.batch)||day.outcome.status!=='not-reviewed';
     const addAppointmentRow=(item={id:'appt_'+crypto.randomUUID(),time:'',advisorCode:''})=>{
@@ -1218,7 +1222,6 @@
       if(batchLocked){time.disabled=true;advisor.disabled=true;remove.hidden=true;}
       row.append(idLabel,time,advisor,remove);rows.append(row);
     };
-    const sourceRoot=model.root,sourceAppointments=model.appointments?.days?.[selectedDate]?.appointments||[];
     const reuse=button('Reuse local appointments for this date',()=>{
       if(!sourceRoot||model.root!==sourceRoot||model.connectionState!=='CONNECTED'||model.workspaceConnectionCommittedRoot!==sourceRoot){
         status.textContent='Not loaded: reconnect the intended Workspace before reusing its local appointments.';return;
