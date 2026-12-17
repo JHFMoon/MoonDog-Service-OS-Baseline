@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const freshness = require('../assets/freshness.js');
+const tomorrowPrep = require('../assets/daily-engine.js');
 const syntheticSha256 = require('./helpers/synthetic-sha256.cjs');
 const { hydrateWorkspace, backupFunctions } = require('./helpers/workspace-source-roundtrip.cjs');
 
@@ -15,6 +16,9 @@ function extract(first, last) {
   return app.slice(start, end);
 }
 const source = extract('  function isAppointmentPdf(signature)', '\n') +
+  '\n' + extract('  function internalObservationDate(rows) {', '  function strictReportDate(value)') +
+  extract('  function strictReportDate(value)', '  function validCoverageDate(value)') +
+  extract('  function validCoverageDate(value)', '  function coverageTimestamp(value)') +
   '\n' + extract('  function comparableAppointmentSource(', '\n  async function scanAppointmentFiles(') +
   '\n' + extract('  async function importAppointmentFile(', '\n  let arrivalStatusWriteBusy');
 
@@ -28,6 +32,7 @@ const sdlRows = [
 ];
 
 function fixture({ approved, picked = false, format = 'pdf', realParser = false, storeCode = 'SYN-B',
+  sourceRows = sdlRows, advisorNames = { SHARED: 'Synthetic Advisor' },
   existing = null, incoming = [{ id: 'synthetic-id', advisorCode: 'SHARED' }], replacementApproved = false,
   failSnapshot = false, mutateSourceDuringParse = false, switchRootDuringParse = false,
   switchStoreDuringParse = false, switchRootAfterSnapshot = false, switchRootDuringHash = false } = {}) {
@@ -63,15 +68,14 @@ function fixture({ approved, picked = false, format = 'pdf', realParser = false,
       if (switchRootDuringHash) model.root = {};
       return syntheticSha256(bytes);
     },
-    pdfSignatureText: async () => 'PRE-WORKORDER SERVICE ADVISOR: SYNTHETIC 11/04/2026 08:00',
-    strictReportDate: () => date, localDateKey: () => date,
-    workbookGrid: () => ({ rows: sdlRows }),
-    internalObservationDate: rows => rows[0][1],
+    pdfSignatureText: async () => 'PRE-WORKORDER SERVICE ADVISOR: SYNTHETIC 11/04/2026 08:00 AM',
+    localDateKey: () => date,
+    workbookGrid: () => ({ rows: sourceRows }),
     XLSX: {
       read: () => ({ Sheets: { 'Service Daily Log': {} } }),
-      utils: { sheet_to_json: () => sdlRows },
+      utils: { sheet_to_json: () => sourceRows },
     },
-    text: value => String(value ?? ''), ARRIVAL_ADVISOR_NAMES: { SHARED: 'Synthetic Advisor' },
+    text: value => String(value ?? ''), ARRIVAL_ADVISOR_NAMES: advisorNames,
     visitSummary: value => value, timeMinutes: () => 480,
     parseAppointmentSource: async () => {
       if (mutateSourceDuringParse) currentSourceBytes = new TextEncoder().encode('REPLACED-SYNTHETIC-SOURCE');
@@ -310,4 +314,41 @@ test('reviewed Arrivals import survives backup validation and production Workspa
   files.set('data/meeting-cycle.json', '{');
   await assert.rejects(hydrateWorkspace(app, files, model), /JSON/);
   assert.equal(model.appointments, prior, 'a corrupt companion file cannot publish partial hydration');
+});
+
+test('normal Arrivals import keeps the observed date key; Tomorrow Prep does not infer a future service date or visit type', async () => {
+  const tomorrow = '2026-11-05';
+  const rows = [
+    ['Report Date', date],
+    ['Time', 'Customer', 'SA', 'Customer #', 'Year', 'Model', 'Service Request', 'Original SA', 'Scheduled Service Date', 'Appointment Type'],
+    ['08:00', 'Synthetic Drop-off', '102', 'SYN-DROP', '2025', 'Synthetic', 'Synthetic maintenance', '101', tomorrow, 'Drop-off'],
+    ['09:00', 'Synthetic Waiter', '101', 'SYN-WAIT', '2025', 'Synthetic', 'Synthetic maintenance', '101', tomorrow, 'Waiter'],
+  ];
+  const local = fixture({
+    approved: true, picked: true, format: 'xlsx', realParser: true, sourceRows: rows,
+    advisorNames: { '101': 'Synthetic Advisor One', '102': 'Synthetic Advisor Two' },
+  });
+
+  const imported = await local.run(false);
+  assert.equal(imported.date, date, 'the verified report observation date remains the import date');
+  assert.deepEqual(Object.keys(local.model.appointments.days), [date]);
+  const observedToday = local.model.appointments.days[date].appointments;
+  assert.equal(observedToday.length, 2);
+  assert.equal(observedToday.find(item => item.customerNumber === 'SYN-DROP').advisorCode, '102',
+    'the corrected SA value in the report is retained');
+  assert.equal(observedToday.find(item => item.customerNumber === 'SYN-DROP').advisor, 'Synthetic Advisor Two');
+  assert.equal(Object.hasOwn(observedToday[0], 'scheduledServiceDate'), false,
+    'the current SDL parser does not preserve its extra future-date column');
+  assert.equal(Object.hasOwn(observedToday[0], 'appointmentType'), false,
+    'the current SDL parser does not preserve Drop-off or Waiter type');
+
+  const tomorrowKey = tomorrowPrep.tomorrowPrepSelectedDate([], date,
+    (day, count) => { const value = new Date(`${day}T12:00:00Z`); value.setUTCDate(value.getUTCDate() + count); return value.toISOString().slice(0, 10); },
+    value => /^20\d{2}-\d{2}-\d{2}$/.test(value));
+  assert.equal(tomorrowKey, tomorrow);
+  const tomorrowSource = local.model.appointments.days[tomorrowKey]?.appointments || [];
+  const prefill = tomorrowPrep.tomorrowPrepPrefillAppointments(tomorrowSource, ['101', '102'],
+    () => 'appt_123e4567-e89b-42d3-a456-426614174999');
+  assert.deepEqual(tomorrowSource, [], 'Tomorrow Prep reads only the selected service-date bucket');
+  assert.deepEqual(prefill, { appointments: [], omitted: 0 });
 });
