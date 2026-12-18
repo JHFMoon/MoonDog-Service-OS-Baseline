@@ -1,5 +1,5 @@
-"use strict";
-const {catalog,chooseStore,prepareImport}=require("../assets/local-store-intake.js");
+(function(root,factory){ const api=factory(typeof module==="object"&&module.exports?require("../assets/local-store-intake.js"):root.ServiceLaneLocalStoreIntake);if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreSync=api;})(globalThis,function(intake){"use strict";
+const {catalog,chooseStore,prepareImport}=intake;
 const HOUR=3600000;
 function normalizeSite(input){
  if(typeof input!=="string"||input.length>2048)throw Error("Enter an HTTPS site");
@@ -9,7 +9,7 @@ function normalizeSite(input){
 }
 // Source adapter is provisioned for an approved site and chooses extraction;
 // the configured website itself is not a script or a trusted permission grant.
-function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,setTimer=setTimeout,clearTimer=clearTimeout}){
+function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,onStatus=()=>{},setTimer=setTimeout,clearTimer=clearTimeout}){
  let current=null;
  const active=s=>s===current&&!s.abort.signal.aborted;
  function close(){
@@ -23,8 +23,8 @@ function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,
    if(!active(s))return {status:"closed"};
    const result=prepareImport(packet,s.identity,policy());
    await saveRecords(result,{signal:s.abort.signal,isCurrent:()=>active(s)});
-   return {status:active(s)?"synced":"closed"};
-  } catch {return {status:active(s)?"sync-unavailable":"closed"};}
+   if(active(s))void Promise.resolve(onStatus("synced")).catch(()=>{}); return {status:active(s)?"synced":"closed"};
+  } catch {if(active(s))void Promise.resolve(onStatus("sync-unavailable")).catch(()=>{});return {status:active(s)?"sync-unavailable":"closed"};}
   finally {if(active(s))s.timer=setTimer(()=>{s.timer=undefined;void refresh(s);},HOUR);}
  }
  async function open({site,remembered}){
@@ -59,4 +59,4 @@ function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,
  }
  return {open,select,close};
 }
-module.exports={makeStoreSync,HOUR};
+return {makeStoreSync,HOUR}; });

@@ -1,6 +1,6 @@
 "use strict";
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const {makeStoreSync,HOUR}=require("../src/local-store-sync.cjs");
+const {makeStoreSync,HOUR}=require("../assets/local-store-sync.js");
 const site="https://source.invalid/report";
 const a={storeId:"A",name:"Hills",market:"North"},b={storeId:"B",name:"Hills",market:"South"};
 const catalog={version:1,sourceId:"sample",stores:[a,b]};
