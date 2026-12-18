@@ -1,0 +1,61 @@
+(function(root,factory){
+ const api=factory();
+ if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreSetup=api;
+})(globalThis,function(){
+ "use strict";
+ function mount({host,controller,savedIdentity}){
+  const d=host.ownerDocument,status=d.createElement("p");status.setAttribute("role","status");
+  let destroyed=false;
+  const unavailable=()=>{status.textContent="Source unavailable. Your last saved data has not changed.";};
+  function configured(result){
+   host.replaceChildren(status);
+   if(result.status==="synced")status.textContent="Store data synced.";
+   else unavailable();
+  }
+  function form(){
+   const label=d.createElement("label"),url=d.createElement("input"),connect=d.createElement("button");
+   label.textContent="Reporting site";url.type="url";url.autocomplete="off";label.append(url);
+   connect.type="button";connect.textContent="Load stores";
+   host.replaceChildren(label,connect,status);
+   connect.addEventListener("click",async()=>{
+    connect.disabled=true;status.textContent="Loading store list…";
+    try{
+     const result=await controller.open({site:url.value});
+     if(destroyed)return;
+     if(result.status!=="choose-store"){unavailable();return;}
+     picker(result.stores);
+    }catch{if(!destroyed)status.textContent="Enter a valid HTTPS reporting site.";}
+    finally{connect.disabled=false;}
+   });
+  }
+  function picker(stores){
+   const label=d.createElement("label"),select=d.createElement("select"),confirm=d.createElement("button");
+   label.textContent="Choose your store";label.append(select);
+   const empty=d.createElement("option");empty.value="";empty.textContent="Select a store";select.append(empty);select.value="";
+   for(const store of stores){
+    const option=d.createElement("option");option.value=store.storeId;option.textContent=store.market+" / "+store.name+" ("+store.storeId+")";select.append(option);
+   }
+   confirm.type="button";confirm.textContent="Use this store";confirm.disabled=true;
+   select.addEventListener("change",()=>{confirm.disabled=!stores.some(s=>s.storeId===select.value);});
+   confirm.addEventListener("click",async()=>{
+    if(confirm.disabled)return;
+    confirm.disabled=true;select.disabled=true;status.textContent="Saving store and syncing…";
+    try{
+     const result=await controller.select(select.value);
+     if(destroyed)return;
+     if(result.configured){configured(result);return;}
+     unavailable();select.disabled=false;confirm.disabled=false;
+    }catch{if(!destroyed){unavailable();select.disabled=false;confirm.disabled=false;}}
+   });
+   host.replaceChildren(label,confirm,status);status.textContent="";
+   select.focus();
+  }
+  if(savedIdentity){
+   host.replaceChildren(status);status.textContent="Syncing your store…";
+   void Promise.resolve().then(()=>destroyed?null:controller.open({site:savedIdentity.site,remembered:savedIdentity}))
+     .then(result=>{if(!destroyed&&result)configured(result);},()=>{if(!destroyed)unavailable();});
+  }else form();
+  return {dispose(){if(destroyed)return;destroyed=true;controller.close();host.replaceChildren();}};
+ }
+ return {mount};
+});
