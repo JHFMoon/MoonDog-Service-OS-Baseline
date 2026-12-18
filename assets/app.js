@@ -7619,7 +7619,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
   }
   let localStorePanel=null;
   function renderLocalStorePanel(){
-    const host=document.getElementById("localStoreSetup"),target=document.getElementById("localStoreSaved");
+    const host=globalThis.document?.getElementById("localStoreSetup"),target=globalThis.document?.getElementById("localStoreSaved");
     if(!host||!target||!globalThis.ServiceLaneStoreSetup)return;
     const workspace=model.root, current=()=>Boolean(workspace)&&model.root===workspace&&model.workspaceConnectionCommittedRoot===workspace;
     if(localStorePanel?.workspace===workspace&&current())return;
@@ -7666,7 +7666,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
     })().catch(()=>{if(alive())line.textContent="Saved store data could not be checked. Existing files were not changed.";});
   }
   globalThis.addEventListener?.("pagehide",()=>{localStorePanel?.view?.dispose();localStorePanel?.sync?.close();localStorePanel=null;});
-  function renderAll() { renderLocalStorePanel();
+  function renderAll() { if(typeof renderLocalStorePanel==="function")renderLocalStorePanel();
     const records = model.state.records || [];
     const today = localDateKey(), workbookState = model.recovery.supervisorWorkbook;
     // Count in one pass without allocating and rescanning intermediate RO arrays.

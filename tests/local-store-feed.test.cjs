@@ -26,5 +26,5 @@ test("app loads Store reporting assets and uses the existing journal guard on wr
   assert.ok(app.match(/const HANDOFF_RUNTIME_PATHS=\[[^;]+;/)[0].includes("assets/"+file+".js"));
  }
  assert.match(html,/id="localStoreSetup"/);assert.match(app,/beforeTargetWrite:safe/);
- assert.match(app,/function renderAll\(\) \{ renderLocalStorePanel\(\)/);
+ assert.match(app,/typeof renderLocalStorePanel==="function"\)renderLocalStorePanel\(\)/);
 });
