@@ -7617,7 +7617,56 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
     dailyFocusPanelRenderedDate = today;
     return true;
   }
-  function renderAll() {
+  let localStorePanel=null;
+  function renderLocalStorePanel(){
+    const host=globalThis.document?.getElementById("localStoreSetup"),target=globalThis.document?.getElementById("localStoreSaved");
+    if(!host||!target||!globalThis.ServiceLaneStoreSetup)return;
+    const workspace=model.root, current=()=>Boolean(workspace)&&model.root===workspace&&model.workspaceConnectionCommittedRoot===workspace;
+    if(localStorePanel?.workspace===workspace&&current())return;
+    localStorePanel?.view?.dispose();localStorePanel?.sync?.close();localStorePanel=null;
+    host.replaceChildren();target.replaceChildren();
+    const line=document.createElement("p");host.append(line);
+    if(!current()||globalThis.location?.protocol!=="file:"){line.textContent="Connect a local Workspace to set up an approved reporting feed.";return;}
+    line.textContent="Checking saved store data…";
+    const session={workspace,sync:null,view:null};localStorePanel=session;
+    const alive=()=>localStorePanel===session&&current();
+    const identityFile=["data","local-store-source.json"];
+    const writeLocal=async (path,value,guard)=>{
+      const safe=()=>{if(!alive()||!guard.isCurrent())throw Error("Workspace changed");};
+      safe();await writeJson(path,value,undefined,{beforeTargetWrite:safe});
+    };
+    const cache=ServiceLaneStoreCache.createStoreCache({readJson,writeJson:writeLocal,isCurrent:alive});
+    const caps={open_wip:"Open work (count)",customer_pay_gross:"Customer-pay gross",aftersales_gross:"Aftersales gross"};
+    const show=(snapshot,mode)=>{
+      if(!alive())return;
+      target.replaceChildren();
+      if(!snapshot)return;
+      const status=ServiceLaneStoreCache.viewSnapshot(snapshot,mode),p=document.createElement("p");
+      p.textContent=(status.state==="saved-copy"?"Saved copy":"Synced")+" · Latest data date: "+status.asOf+" · Last successful sync: "+new Date(status.lastSuccessfulSync).toLocaleString();
+      const rows=document.createElement("ul");
+      for(const item of snapshot.records.slice(-30)){
+        const entry=document.createElement("li");entry.textContent=(caps[item.metric]||item.metric)+" · "+item.kind+" · "+item.periodEnd+" · "+item.value.toLocaleString();rows.append(entry);
+      }
+      target.append(p,rows);
+    };
+    void (async()=>{
+      const saved=await readJson(identityFile,null);if(!alive())return;
+      let identity=saved;
+      if(identity)show(await cache.load(identity),"saved-copy");
+      if(!alive())return;
+      const adapter=ServiceLaneStoreFeed.createReader();
+      session.sync=ServiceLaneStoreSync.makeStoreSync({
+        loadDirectory:adapter, readStore:adapter,
+        saveIdentity:async (next, guard)=>{await writeLocal(identityFile,next,guard);identity=next;},
+        saveRecords:async (result, guard)=>{const snapshot=await cache.save(identity,result,guard);show(snapshot,"synced");},
+        onStatus:async status=>{if(!alive())return;session.view?.showStatus(status);if(status==="sync-unavailable"&&identity)show(await cache.load(identity),"saved-copy");},
+        policy:()=>({today:localDateKey(),allowedMetrics:Object.keys(caps)})
+      });
+      session.view=ServiceLaneStoreSetup.mount({host,controller:session.sync,savedIdentity:saved});
+    })().catch(()=>{if(alive())line.textContent="Saved store data could not be checked. Existing files were not changed.";});
+  }
+  globalThis.addEventListener?.("pagehide",()=>{localStorePanel?.view?.dispose();localStorePanel?.sync?.close();localStorePanel=null;});
+  function renderAll() { if(typeof renderLocalStorePanel==="function")renderLocalStorePanel();
     const records = model.state.records || [];
     const today = localDateKey(), workbookState = model.recovery.supervisorWorkbook;
     // Count in one pass without allocating and rescanning intermediate RO arrays.
@@ -10103,7 +10152,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
     await writeText(["PROJECT_CONTEXT.md"],portableContext());await writeText(["README.txt"],portableReadme());await writeText(["TEST_STATUS.md"],portableTestStatus());await writeText(["NEW_STORE_HANDOFF_REPORT.md"],handoffReport(at));
     [model.state,model.settings,model.appointments,model.performance,model.assignNext,model.autoImport,model.operationalMetrics,model.meetingCycle]=Object.values(fresh);
   }
-  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
+  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/local-store-cache.js","assets/local-store-feed.js","assets/local-store-intake.js","assets/local-store-setup.js","assets/local-store-sync.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
   const MAX_HANDOFF_RUNTIME_FILE_BYTES=16*1024*1024;
   async function runtimeFileBytes(path,root=connectedNativeRoot){
     let dir=await root.getDirectoryHandle("System Files");
