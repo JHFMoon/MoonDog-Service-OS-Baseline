@@ -16,7 +16,7 @@
   function configured(result){host.replaceChildren(status);showStatus(result.status);}
   function form(){
    const label=d.createElement("label"),url=d.createElement("input"),connect=d.createElement("button");
-   label.textContent="Reporting site";url.type="url";url.autocomplete="off";label.append(url);
+   label.textContent="Reporting site";url.type="url";url.autocomplete="off";url.setAttribute("aria-label",label.textContent);label.append(url);
    connect.type="button";connect.textContent="Load stores";
    host.replaceChildren(label,connect,status);
    connect.addEventListener("click",async()=>{
@@ -32,7 +32,7 @@
   }
   function picker(stores){
    const label=d.createElement("label"),select=d.createElement("select"),confirm=d.createElement("button");
-   label.textContent="Choose your store";label.append(select);
+   label.textContent="Choose your store";select.setAttribute("aria-label",label.textContent);label.append(select);
    const empty=d.createElement("option");empty.value="";empty.textContent="Select a store";select.append(empty);select.value="";
    for(const store of stores){
     const option=d.createElement("option");option.value=store.storeId;option.textContent=store.market+" / "+store.name+" ("+store.storeId+")";select.append(option);
