@@ -734,6 +734,22 @@
     }
   }
 
+  async function writeBackup(root, relative, bytes, authorize) {
+    // The rollback stage writes only a new, private backup. Sync providers can
+    // temporarily invalidate a newly created file during the write or close.
+    // Reopen its path and verify identical bytes before proceeding to apply.
+    // Never use this retry path for the installed files or journal.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await authorize();
+      try { return await write(root, relative, bytes, true); }
+      catch (error) {
+        if (!["NotFoundError", "NotReadableError", "AbortError"].includes(error?.name) || attempt === 2) throw error;
+        if (typeof global.setTimeout === "function")
+          await new Promise(resolve => global.setTimeout(resolve, 150 * (attempt + 1)));
+      }
+    }
+  }
+
   async function remove(root, relative) {
     let folder, name;
     try { ({ folder, name } = await parent(root, relative)); }
@@ -948,8 +964,7 @@
         const item = inventory[index];
         await progress(onProgress, { phase: "backup", percent: Math.round(25 + 20 * ((index + 1) / Math.max(inventory.length, 1))),
           label: "Backing up current files", detail: "Backing up " + (index + 1) + " of " + inventory.length + " files" });
-        await assertTarget(app, workspace, identity);
-        if (item.existed) await write(backup, backupPath(item), item.bytes, true);
+        if (item.existed) await writeBackup(backup, backupPath(item), item.bytes, () => assertTarget(app, workspace, identity));
       }
       await assertTarget(app, workspace, identity);
       await journal(backup, { status: "prepared", installationId: identity, inventory: record });
