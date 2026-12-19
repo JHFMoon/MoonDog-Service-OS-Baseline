@@ -8,9 +8,10 @@ import base64
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
-from build_distribution import load_contract
+from build_distribution import ROOT, load_contract
 from build_source_update import update_paths
 from check_publication import blocked_content, blocked_path
 
@@ -24,7 +25,18 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def inspect_package(path: Path, channel: str, minimum: str) -> dict:
+def tagged_stable_package(version: str) -> bytes:
+    # Existing Stable is read from its immutable public release, not today's catalog.
+    try:
+        return subprocess.check_output(
+            ["git", "show", f"refs/tags/v{version}:updates/packages/moondog-{version}.json"],
+            cwd=ROOT, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError("Cannot verify the exact tagged Stable package") from error
+
+
+def inspect_package(path: Path, channel: str, minimum: str, retained: dict | None = None) -> dict:
     if path.stat().st_size > 64 * 1024 * 1024:
         raise ValueError("Package exceeds the updater's size limit")
     raw = path.read_bytes()
@@ -38,10 +50,16 @@ def inspect_package(path: Path, channel: str, minimum: str) -> dict:
     if not entries or package.get("approvedFiles") != [entry.get("path") for entry in entries]:
         raise ValueError("Package does not match its declared runtime catalog")
     names = set()
-    _, runtime = load_contract()
-    runtime = update_paths(runtime)
-    if len(entries) != len(runtime) or set(package["approvedFiles"]) != set(runtime):
-        raise ValueError("Package must contain exactly the reviewed runtime files")
+    if retained is not None:
+        if (channel != "stable" or retained.get("channel") != "stable"
+                or version != retained.get("version") or minimum != retained.get("minimumCompatibleVersion")
+                or digest(raw) != retained.get("sha256") or raw != tagged_stable_package(version)):
+            raise ValueError("Retained Stable must match both package history and its immutable tag")
+    else:
+        _, runtime = load_contract()
+        runtime = update_paths(runtime)
+        if len(entries) != len(runtime) or set(package["approvedFiles"]) != set(runtime):
+            raise ValueError("Package must contain exactly the reviewed runtime files")
     for entry in entries:
         f = entry["path"]
         if (not isinstance(f, str) or not re.fullmatch(r"[A-Za-z0-9_. /-]+", f)
@@ -102,11 +120,12 @@ def main() -> None:
     if not STABLE.fullmatch(minimum):
         parser.error("Minimum compatible version must be a Stable version")
     try:
-        releases = {c: inspect_package(getattr(args, c), c, minimum) for c in ("stable", "beta")}
-    except (ValueError, KeyError, TypeError) as err:
-        parser.error(str(err))
-    try:
         history = read_history(args.history_file)
+        retained_stable = history.get(args.stable.stem.removeprefix("moondog-"))
+        releases = {
+            "stable": inspect_package(args.stable, "stable", minimum, retained=retained_stable),
+            "beta": inspect_package(args.beta, "beta", minimum),
+        }
         for channel, entry in releases.items():
             version = entry["version"]
             record = {**entry, "channel": channel}
@@ -114,7 +133,7 @@ def main() -> None:
             if previous is not None and previous != record:
                 raise ValueError("A published package version is immutable and cannot be reused")
             history[version] = record
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, AttributeError) as err:
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, AttributeError, KeyError, TypeError) as err:
         parser.error(str(err))
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, data in (("manifest.json", releases), ("package-history.json", {
