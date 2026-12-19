@@ -7659,7 +7659,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
         loadDirectory:adapter, readStore:adapter,
         saveIdentity:async (next, guard)=>{await writeLocal(identityFile,next,guard);identity=next;},
         saveRecords:async (result, guard)=>{const snapshot=await cache.save(identity,result,guard);show(snapshot,"synced");},
-        onStatus:async status=>{if(status==="sync-unavailable"&&identity&&alive())show(await cache.load(identity),"saved-copy");},
+        onStatus:async status=>{if(!alive())return;session.view?.showStatus(status);if(status==="sync-unavailable"&&identity)show(await cache.load(identity),"saved-copy");},
         policy:()=>({today:localDateKey(),allowedMetrics:Object.keys(caps)})
       });
       session.view=ServiceLaneStoreSetup.mount({host,controller:session.sync,savedIdentity:saved});

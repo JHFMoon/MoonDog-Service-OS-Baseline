@@ -16,6 +16,8 @@ function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,
   const s=current;current=null;
   s?.abort.abort();if(s?.timer!==undefined)clearTimer(s.timer);
  }
+ function schedule(s,run){if(active(s))s.timer=setTimer(()=>{s.timer=undefined;void run();},HOUR);}
+ function report(s,status){void Promise.resolve().then(()=>{if(active(s))return onStatus(status);}).catch(()=>{});}
  async function refresh(s){
   if(!active(s))return {status:"closed"};
   try {
@@ -23,20 +25,25 @@ function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,
    if(!active(s))return {status:"closed"};
    const result=prepareImport(packet,s.identity,policy());
    await saveRecords(result,{signal:s.abort.signal,isCurrent:()=>active(s)});
-   if(active(s))void Promise.resolve(onStatus("synced")).catch(()=>{}); return {status:active(s)?"synced":"closed"};
-  } catch {if(active(s))void Promise.resolve(onStatus("sync-unavailable")).catch(()=>{});return {status:active(s)?"sync-unavailable":"closed"};}
-  finally {if(active(s))s.timer=setTimer(()=>{s.timer=undefined;void refresh(s);},HOUR);}
+   if(active(s))report(s,"synced"); return {status:active(s)?"synced":"closed"};
+  } catch {if(active(s))report(s,"sync-unavailable");return {status:active(s)?"sync-unavailable":"closed"};}
+  finally {schedule(s,()=>refresh(s));}
  }
  async function open({site,remembered}){
   close();
   const s={site:normalizeSite(site),abort:new AbortController(),timer:undefined,phase:"loading"};
   current=s;
+  return load(s,remembered);
+ }
+ async function load(s,remembered){
+  if(!active(s))return {status:"closed"};
+  if(remembered&&remembered.site!==s.site){close();return {status:"identity-mismatch"};}
   try{
    const directory=await loadDirectory({site:s.site,signal:s.abort.signal});
    if(!active(s))return {status:"closed"};
    const choices=catalog(directory);
    if(remembered){
-    if(remembered.site!==s.site||remembered.sourceId!==choices.sourceId||!choices.stores.some(store=>store.storeId===remembered.storeId)){
+    if(remembered.sourceId!==choices.sourceId||!choices.stores.some(store=>store.storeId===remembered.storeId)){
      close();return {status:"identity-mismatch"};
     }
     s.identity=chooseStore(directory,remembered.storeId);s.phase="set";
@@ -44,7 +51,12 @@ function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,
    }
    s.directory={version:1,...choices};s.phase="choose";
    return {status:"choose-store",stores:choices.stores.map(x=>({...x}))};
-  }catch{if(active(s)){close();return {status:"source-unavailable"};}return {status:"closed"};}
+  }catch{
+   if(!active(s))return {status:"closed"};
+   if(!remembered){close();return {status:"source-unavailable"};}
+   report(s,"sync-unavailable");schedule(s,()=>load(s,remembered));
+   return {status:"sync-unavailable",configured:true};
+  }
  }
  async function select(storeId){
   const s=current;if(!active(s??{})||s.phase!=="choose")return {status:"not-choosing"};

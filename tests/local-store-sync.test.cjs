@@ -46,3 +46,26 @@ test("never save or schedule after close during a pending read",async()=>{
  waiting.resolve(packet);assert.equal((await selected).status,"closed");
  assert.equal(f.timers.size,0);assert.equal(f.calls.some(c=>c[0]==="save"),false);
 });
+
+test("cold offline reopen keeps verified copy and rechecks the remembered store at the next hour",async()=>{
+ const remembered={site,sourceId:"sample",...a},events=[];
+ let available=false, displayed={mode:"saved-copy",value:2};
+ const f=harness({
+  loadDirectory:async()=>{events.push("directory");if(!available)throw Error("offline");return catalog;},
+  readStore:async request=>{assert.equal(request.storeId,"A");assert.equal(request.sourceId,"sample");events.push("read-A");return packet;},
+  saveRecords:async result=>{assert.equal(result.storeId,"A");displayed={mode:"synced",value:result.records[0].value};},
+  onStatus:status=>events.push(status)
+ });
+ assert.deepEqual(await f.open({site,remembered}),{status:"sync-unavailable",configured:true});
+ assert.deepEqual(displayed,{mode:"saved-copy",value:2});assert.equal(f.timers.size,1);
+ available=true;await f.tick();
+ assert.deepEqual(events,["directory","sync-unavailable","directory","read-A","synced"]);
+ assert.deepEqual(displayed,{mode:"synced",value:4});assert.equal(f.timers.size,1);
+ assert.equal(f.calls.some(c=>c[0]==="identity"),false);f.close();assert.equal(f.timers.size,0);
+});
+test("offline retry stops on a changed source without requesting rows",async()=>{
+ const remembered={site,sourceId:"sample",...a};let available=false,reads=0;
+ const f=harness({loadDirectory:async()=>{if(!available)throw Error("offline");return {...catalog,sourceId:"other"};},readStore:async()=>{reads++;return packet;}});
+ await f.open({site,remembered});assert.equal(f.timers.size,1);available=true;await f.tick();
+ assert.equal(reads,0);assert.equal(f.timers.size,0);
+});

@@ -21,7 +21,9 @@ test("setup asks for URL, then hides picker after explicit store selection",asyn
 });
 test("reopen skips URL and store picker and preserves offline explanation",async()=>{
  const f=fixture(),savedIdentity={site:"https://example.invalid/report",sourceId:"sample",storeId:"A"};
- mount({...f,savedIdentity});await new Promise(setImmediate);
+ const view=mount({...f,savedIdentity});await new Promise(setImmediate);
  assert.deepEqual(f.call,[{site:savedIdentity.site,remembered:savedIdentity}]);
  assert.equal(f.host.children.length,1);assert.match(f.host.children[0].textContent,/last saved data/);
+ view.showStatus("synced");assert.equal(f.host.children.length,1);assert.equal(f.host.children[0].textContent,"Store data synced.");
+ view.dispose();
 });

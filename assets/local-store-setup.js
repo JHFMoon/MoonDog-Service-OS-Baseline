@@ -7,11 +7,13 @@
   const d=host.ownerDocument,status=d.createElement("p");status.setAttribute("role","status");
   let destroyed=false;
   const unavailable=()=>{status.textContent="Source unavailable. Your last saved data has not changed.";};
-  function configured(result){
-   host.replaceChildren(status);
-   if(result.status==="synced")status.textContent="Store data synced.";
+  function showStatus(value){
+   if(destroyed)return;
+   if(value==="synced")status.textContent="Store data synced.";
+   else if(value==="identity-mismatch")status.textContent="The saved store is not available from this source. No new data was imported.";
    else unavailable();
   }
+  function configured(result){host.replaceChildren(status);showStatus(result.status);}
   function form(){
    const label=d.createElement("label"),url=d.createElement("input"),connect=d.createElement("button");
    label.textContent="Reporting site";url.type="url";url.autocomplete="off";label.append(url);
@@ -55,7 +57,7 @@
    void Promise.resolve().then(()=>destroyed?null:controller.open({site:savedIdentity.site,remembered:savedIdentity}))
      .then(result=>{if(!destroyed&&result)configured(result);},()=>{if(!destroyed)unavailable();});
   }else form();
-  return {dispose(){if(destroyed)return;destroyed=true;controller.close();host.replaceChildren();}};
+  return {showStatus,dispose(){if(destroyed)return;destroyed=true;controller.close();host.replaceChildren();}};
  }
  return {mount};
 });
