@@ -119,11 +119,15 @@ async function waitForRepeatReviewHistoryCount(page,expected){
     let directory=await navigator.storage.getDirectory();
     for(const part of ['MoonDog-PWA-v1','stores',pointer.storeId,'System Files','Workspace','data','history'])
      directory=await directory.getDirectoryHandle(part);
-    let total=0;
+    let total=0, pendingFile=false;
     for await(const[name,handle]of directory.entries())if(name.endsWith('.json')){
-     const event=JSON.parse(await(await handle.getFile()).text());if(event.type==='repeat-repair-review')total+=1;
+     const contents=await(await handle.getFile()).text();
+     // OPFS can expose a new history entry before its writer closes.
+     // Require the entire history to be readable on a later poll.
+     if(contents===''){pendingFile=true;continue;}
+     const event=JSON.parse(contents);if(event.type==='repeat-repair-review')total+=1;
     }
-    return total;
+    return pendingFile ? 0 : total;
    }catch(error){if(error?.name==='NotFoundError')return 0;throw error;}
   });
   if(count>=expected)return;
