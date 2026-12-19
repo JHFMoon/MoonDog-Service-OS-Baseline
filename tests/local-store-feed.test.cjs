@@ -19,12 +19,9 @@ test("arbitrary HTML pages and server responses with another store are rejected"
  await assert.rejects(createReader(async()=>res({...packet,rows:[{storeId:"B"}]}))({site,storeId:"A",sourceId:"fixture"}),/scope/);
  await assert.rejects(createReader(async()=>{throw Error("not called")})({site:site+"?token=sample"}),/Invalid feed address/);
 });
-test("app loads Store reporting assets and uses the existing journal guard on writes",()=>{
+test("app mounts Store reporting and uses the existing journal guard on writes",()=>{
  const html=fs.readFileSync("index.html","utf8"),app=fs.readFileSync("assets/app.js","utf8");
- for(const file of ["local-store-feed","local-store-setup","local-store-intake","local-store-cache","local-store-sync"]){
-  assert.ok(html.indexOf("assets/"+file+".js")>=0&&html.indexOf("assets/"+file+".js")<html.indexOf("assets/app.js"));
-  assert.ok(app.match(/const HANDOFF_RUNTIME_PATHS=\[[^;]+;/)[0].includes("assets/"+file+".js"));
- }
+ assert.match(html,/<script src="assets\/app\.js"><\/script>/);
  assert.match(html,/id="localStoreSetup"/);assert.match(app,/beforeTargetWrite:safe/);
  assert.match(app,/typeof renderLocalStorePanel==="function"\)renderLocalStorePanel\(\)/);
 });

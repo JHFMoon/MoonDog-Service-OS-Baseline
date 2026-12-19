@@ -1,3 +1,299 @@
+/* BEGIN STORE REPORTING RUNTIME (source modules: assets/local-store-*.js) */
+if (typeof window !== "undefined") {
+(() => {
+const module = undefined;
+(function(root,factory){
+  const api=factory();
+  if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneLocalStoreIntake=api;
+})(globalThis,function(){
+  "use strict";
+  const id=value=>typeof value==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(value);
+  const label=value=>typeof value==="string"&&value.trim().length>0&&value.length<=120&&!/[\x00-\x1f\x7f]/.test(value);
+  const date=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+  const reject=()=>{throw Error("Invalid local store source");};
+  function catalog(packet){
+    if(packet?.version!==1||!id(packet?.sourceId)||!Array.isArray(packet.stores)||!packet.stores.length||packet.stores.length>2000)reject();
+    const seen=new Set(), stores=[];
+    for(const item of packet.stores){
+      if(!id(item?.storeId)||seen.has(item.storeId)||!label(item.name)||!label(item.market)||/^all(?: stores| markets)?$|^total$/i.test(item.name.trim()))reject();
+      seen.add(item.storeId);
+      stores.push({storeId:item.storeId,name:item.name.trim(),market:item.market.trim()});
+    }
+    return {sourceId:packet.sourceId,stores:stores.sort((a,b)=>a.market.localeCompare(b.market)||a.name.localeCompare(b.name)||a.storeId.localeCompare(b.storeId))};
+  }
+  function chooseStore(packet,storeId){
+    const directory=catalog(packet);
+    const selected=directory.stores.find(x=>x.storeId===storeId);
+    if(!selected)reject();
+    return {sourceId:directory.sourceId,...selected};
+  }
+  function prepareImport(packet,identity,{today,allowedMetrics}={}){
+    if(!id(identity?.sourceId)||!id(identity.storeId)||identity.sourceId!==packet?.sourceId||!date(today)||
+       !Array.isArray(allowedMetrics)||!allowedMetrics.length||!allowedMetrics.every(id))reject();
+    chooseStore(packet,identity.storeId);
+    if(!Array.isArray(packet.rows)||packet.rows.length>100000)reject();
+    const allowed=new Set(allowedMetrics),seen=new Set(),records=[];
+    for(const row of packet.rows){
+      if(row?.storeId!==identity.storeId)continue;
+      if(!allowed.has(row.metric)||!date(row.periodEnd)||row.periodEnd>today||typeof row.value!=="number"||!Number.isFinite(row.value)||
+         !["actual","forecast","plan"].includes(row.kind))reject();
+      const key=[row.metric,row.periodEnd,row.kind].join(":");
+      if(seen.has(key))reject();seen.add(key);
+      records.push({metric:row.metric,periodEnd:row.periodEnd,kind:row.kind,value:row.value});
+    }
+    if(!records.length)reject();
+    return {sourceId:identity.sourceId,storeId:identity.storeId,records};
+  }
+  return {catalog,chooseStore,prepareImport};
+});
+
+(function(root,factory){
+  const api=factory();
+  if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreCache=api;
+})(globalThis,function(){
+  "use strict";
+  const path=["data","local-store-snapshot.json"];
+  const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(v);
+  const civil=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+  const instant=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+  function validate(identity,records){
+    if(!key(identity?.sourceId)||!key(identity.storeId)||!Array.isArray(records)||!records.length||records.length>100000)throw Error("Invalid store snapshot");
+    const seen=new Set();
+    return records.map(row=>{
+      if(!key(row?.metric)||!civil(row.periodEnd)||!["actual","plan","forecast"].includes(row.kind)||
+         typeof row.value!=="number"||!Number.isFinite(row.value))throw Error("Invalid store snapshot");
+      const k=[row.metric,row.periodEnd,row.kind].join(":");
+      if(seen.has(k))throw Error("Invalid store snapshot");
+      seen.add(k);return {metric:row.metric,periodEnd:row.periodEnd,kind:row.kind,value:row.value};
+    });
+  }
+  function createStoreCache({readJson,writeJson,isCurrent,now=()=>new Date().toISOString()}){
+    let tail=Promise.resolve();
+    async function load(identity){
+      if(!isCurrent())throw Error("Workspace changed");
+      const stored=await readJson(path,null);
+      if(!isCurrent())throw Error("Workspace changed");
+      if(!stored||stored.version!==1||stored.sourceId!==identity?.sourceId||stored.storeId!==identity?.storeId||!instant(stored.syncedAt))return null;
+      try{
+        return {sourceId:stored.sourceId,storeId:stored.storeId,syncedAt:stored.syncedAt,records:validate(identity,stored.records)};
+      }catch{return null;}
+    }
+    function save(identity,candidate,{signal,isCurrent:owns=()=>true}={}){
+      const guard=()=>isCurrent()&&owns()&&!signal?.aborted;
+      const run=async()=>{
+        if(!guard())throw Error("Workspace changed");
+        if(identity?.sourceId!==candidate?.sourceId||identity?.storeId!==candidate?.storeId)throw Error("Wrong store snapshot");
+        const records=validate(identity,candidate.records),syncedAt=now();
+        if(!instant(syncedAt))throw Error("Invalid sync timestamp");
+        const previous=await load(identity);if(!guard())throw Error("Workspace changed");
+        if(previous){
+          const periods=new Map();
+          for(const row of previous.records){
+            const k=row.metric+":"+row.kind;
+            const value=periods.get(k);if(!value||row.periodEnd>value)periods.set(k,row.periodEnd);
+          }
+          const fresh=new Map();
+          for(const row of records){
+            const k=row.metric+":"+row.kind;
+            const value=fresh.get(k);if(!value||row.periodEnd>value)fresh.set(k,row.periodEnd);
+          }
+          for(const [k,latest] of periods)if(!fresh.has(k)||fresh.get(k)<latest)throw Error("Incomplete or older snapshot");
+        }
+        // The existing durable write adapter must re-check guard at its commit point.
+        await writeJson(path,{version:1,sourceId:identity.sourceId,storeId:identity.storeId,syncedAt,records},{signal,isCurrent:guard});
+        if(!guard())throw Error("Workspace changed");
+        return {sourceId:identity.sourceId,storeId:identity.storeId,syncedAt,records};
+      };
+      const work=tail.then(run);tail=work.catch(()=>{});return work;
+    }
+    return {load,save};
+  }
+  function viewSnapshot(snapshot,syncStatus){
+    if(!snapshot)return {state:"no-saved-data",asOf:null,lastSuccessfulSync:null};
+    const dates=snapshot.records.map(row=>row.periodEnd).sort();
+    return {state:syncStatus==="synced"?"current":"saved-copy",asOf:dates.at(-1)??null,lastSuccessfulSync:snapshot.syncedAt};
+  }
+  return {createStoreCache,viewSnapshot};
+});
+
+(function(root,factory){ const api=factory(typeof module==="object"&&module.exports?require("../assets/local-store-intake.js"):root.ServiceLaneLocalStoreIntake);if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreSync=api;})(globalThis,function(intake){"use strict";
+const {catalog,chooseStore,prepareImport}=intake;
+const HOUR=3600000;
+function normalizeSite(input){
+ if(typeof input!=="string"||input.length>2048)throw Error("Enter an HTTPS site");
+ const url=new URL(input.trim());
+ if(url.protocol!=="https:"||url.username||url.password||url.hash)throw Error("Enter an HTTPS site");
+ return url.href;
+}
+// Source adapter is provisioned for an approved site and chooses extraction;
+// the configured website itself is not a script or a trusted permission grant.
+function makeStoreSync({loadDirectory,readStore,saveIdentity,saveRecords,policy,onStatus=()=>{},setTimer=setTimeout,clearTimer=clearTimeout}){
+ let current=null;
+ const active=s=>s===current&&!s.abort.signal.aborted;
+ function close(){
+  const s=current;current=null;
+  s?.abort.abort();if(s?.timer!==undefined)clearTimer(s.timer);
+ }
+ function schedule(s,run){if(active(s))s.timer=setTimer(()=>{s.timer=undefined;void run();},HOUR);}
+ function report(s,status){void Promise.resolve().then(()=>{if(active(s))return onStatus(status);}).catch(()=>{});}
+ async function refresh(s){
+  if(!active(s))return {status:"closed"};
+  try {
+   const packet=await readStore({site:s.site,sourceId:s.identity.sourceId,storeId:s.identity.storeId,signal:s.abort.signal});
+   if(!active(s))return {status:"closed"};
+   const result=prepareImport(packet,s.identity,policy());
+   await saveRecords(result,{signal:s.abort.signal,isCurrent:()=>active(s)});
+   if(active(s))report(s,"synced"); return {status:active(s)?"synced":"closed"};
+  } catch {if(active(s))report(s,"sync-unavailable");return {status:active(s)?"sync-unavailable":"closed"};}
+  finally {schedule(s,()=>refresh(s));}
+ }
+ async function open({site,remembered}){
+  close();
+  const s={site:normalizeSite(site),abort:new AbortController(),timer:undefined,phase:"loading"};
+  current=s;
+  return load(s,remembered);
+ }
+ async function load(s,remembered){
+  if(!active(s))return {status:"closed"};
+  if(remembered&&remembered.site!==s.site){close();return {status:"identity-mismatch"};}
+  try{
+   const directory=await loadDirectory({site:s.site,signal:s.abort.signal});
+   if(!active(s))return {status:"closed"};
+   const choices=catalog(directory);
+   if(remembered){
+    if(remembered.sourceId!==choices.sourceId||!choices.stores.some(store=>store.storeId===remembered.storeId)){
+     close();return {status:"identity-mismatch"};
+    }
+    s.identity=chooseStore(directory,remembered.storeId);s.phase="set";
+    return { ...await refresh(s), configured:true };
+   }
+   s.directory={version:1,...choices};s.phase="choose";
+   return {status:"choose-store",stores:choices.stores.map(x=>({...x}))};
+  }catch{
+   if(!active(s))return {status:"closed"};
+   if(!remembered){close();return {status:"source-unavailable"};}
+   report(s,"sync-unavailable");schedule(s,()=>load(s,remembered));
+   return {status:"sync-unavailable",configured:true};
+  }
+ }
+ async function select(storeId){
+  const s=current;if(!active(s??{})||s.phase!=="choose")return {status:"not-choosing"};
+  let identity;
+  try{identity=chooseStore(s.directory,storeId);}catch{return {status:"unknown-store"};}
+  s.phase="saving";
+  try{await saveIdentity({site:s.site,...identity},{signal:s.abort.signal,isCurrent:()=>active(s)});}
+  catch{if(active(s))s.phase="choose";return {status:active(s)?"not-saved":"closed"};}
+  if(!active(s))return {status:"closed"};
+  s.directory=null;s.identity=identity;s.phase="set";
+  return {...await refresh(s),configured:true};
+ }
+ return {open,select,close};
+}
+return {makeStoreSync,HOUR}; });
+
+(function(root,factory){
+ const api=factory();
+ if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreSetup=api;
+})(globalThis,function(){
+ "use strict";
+ function mount({host,controller,savedIdentity}){
+  const d=host.ownerDocument,status=d.createElement("p");status.setAttribute("role","status");
+  let destroyed=false;
+  const unavailable=()=>{status.textContent="Source unavailable. Your last saved data has not changed.";};
+  function showStatus(value){
+   if(destroyed)return;
+   if(value==="synced")status.textContent="Store data synced.";
+   else if(value==="identity-mismatch")status.textContent="The saved store is not available from this source. No new data was imported.";
+   else unavailable();
+  }
+  function configured(result){host.replaceChildren(status);showStatus(result.status);}
+  function form(){
+   const label=d.createElement("label"),url=d.createElement("input"),connect=d.createElement("button");
+   label.textContent="Reporting site";url.type="url";url.autocomplete="off";url.setAttribute("aria-label",label.textContent);label.append(url);
+   connect.type="button";connect.textContent="Load stores";
+   host.replaceChildren(label,connect,status);
+   connect.addEventListener("click",async()=>{
+    connect.disabled=true;status.textContent="Loading store list…";
+    try{
+     const result=await controller.open({site:url.value});
+     if(destroyed)return;
+     if(result.status!=="choose-store"){unavailable();return;}
+     picker(result.stores);
+    }catch{if(!destroyed)status.textContent="Enter a valid HTTPS reporting site.";}
+    finally{connect.disabled=false;}
+   });
+  }
+  function picker(stores){
+   const label=d.createElement("label"),select=d.createElement("select"),confirm=d.createElement("button");
+   label.textContent="Choose your store";select.setAttribute("aria-label",label.textContent);label.append(select);
+   const empty=d.createElement("option");empty.value="";empty.textContent="Select a store";select.append(empty);select.value="";
+   for(const store of stores){
+    const option=d.createElement("option");option.value=store.storeId;option.textContent=store.market+" / "+store.name+" ("+store.storeId+")";select.append(option);
+   }
+   confirm.type="button";confirm.textContent="Use this store";confirm.disabled=true;
+   select.addEventListener("change",()=>{confirm.disabled=!stores.some(s=>s.storeId===select.value);});
+   confirm.addEventListener("click",async()=>{
+    if(confirm.disabled)return;
+    confirm.disabled=true;select.disabled=true;status.textContent="Saving store and syncing…";
+    try{
+     const result=await controller.select(select.value);
+     if(destroyed)return;
+     if(result.configured){configured(result);return;}
+     unavailable();select.disabled=false;confirm.disabled=false;
+    }catch{if(!destroyed){unavailable();select.disabled=false;confirm.disabled=false;}}
+   });
+   host.replaceChildren(label,confirm,status);status.textContent="";
+   select.focus();
+  }
+  if(savedIdentity){
+   host.replaceChildren(status);status.textContent="Syncing your store…";
+   void Promise.resolve().then(()=>destroyed?null:controller.open({site:savedIdentity.site,remembered:savedIdentity}))
+     .then(result=>{if(!destroyed&&result)configured(result);},()=>{if(!destroyed)unavailable();});
+  }else form();
+  return {showStatus,dispose(){if(destroyed)return;destroyed=true;controller.close();host.replaceChildren();}};
+ }
+ return {mount};
+});
+
+(function(root,factory){
+ const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.ServiceLaneStoreFeed=api;
+})(globalThis,function(){
+ "use strict";
+ function createReader(fetchApi=fetch){
+  return async function read({site,storeId,sourceId,signal}){
+   const url=new URL(site);
+   if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash)throw Error("Invalid feed address");
+   url.searchParams.set("view",storeId?"store":"directory");
+   if(storeId)url.searchParams.set("store",storeId);
+   const res=await fetchApi(url.href,{method:"GET",mode:"cors",credentials:"omit",redirect:"error",
+    cache:"no-store",referrerPolicy:"no-referrer",headers:{Accept:"application/json"},signal});
+   if(!res.ok||!/^application\/(?:json|[a-z0-9.+-]+\+json)(?:\s*;|$)/i.test(res.headers.get("Content-Type")??"")||!res.body?.getReader)throw Error("Approved JSON feed required");
+   const stream=res.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+   let raw="",length=0;
+   try{
+    while(true){
+     signal?.throwIfAborted();
+     const {value,done}=await stream.read();if(done)break;
+     length+=value.byteLength;if(length>2_000_000)throw Error("Feed response too large");
+     raw+=decoder.decode(value,{stream:true});
+    }
+    raw+=decoder.decode();
+   }finally{try{await stream.cancel();}catch{}stream.releaseLock();}
+   signal?.throwIfAborted();
+   const packet=JSON.parse(raw);
+   if(storeId){
+    if(packet?.sourceId!==sourceId||!Array.isArray(packet.stores)||packet.stores.length!==1||
+       packet.stores[0]?.storeId!==storeId||!Array.isArray(packet.rows)||packet.rows.some(r=>r?.storeId!==storeId))throw Error("Unexpected feed scope");
+   }else if(Object.hasOwn(packet??{},"rows"))throw Error("Directory must not contain metrics");
+   return packet;
+  };
+ }
+ return {createReader};
+});
+})();
+}
+/* END STORE REPORTING RUNTIME */
+
 /* MoonDog Paste & Learn — inert, local-first source recognition.
    This module never writes operational data. Destination adapters live in app.js. */
 (function(root){
@@ -10152,7 +10448,7 @@ function ensureUnifiedMeetingShell() { const view = document.querySelector("#vie
     await writeText(["PROJECT_CONTEXT.md"],portableContext());await writeText(["README.txt"],portableReadme());await writeText(["TEST_STATUS.md"],portableTestStatus());await writeText(["NEW_STORE_HANDOFF_REPORT.md"],handoffReport(at));
     [model.state,model.settings,model.appointments,model.performance,model.assignNext,model.autoImport,model.operationalMetrics,model.meetingCycle]=Object.values(fresh);
   }
-  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/local-store-cache.js","assets/local-store-feed.js","assets/local-store-intake.js","assets/local-store-setup.js","assets/local-store-sync.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
+  const HANDOFF_RUNTIME_PATHS=["assets/app.js","assets/arrivals.css","assets/assign-next-controls.css","assets/assign-next.css","assets/clarity.css","assets/daily-engine.js","assets/daily-ops.css","assets/daily-ops.js","assets/developer-center.css","assets/freshness.js","assets/maintenance.js","assets/meeting.css","assets/moondog-update-check.js","assets/moondog-update-install.js","assets/moondog-update-model.js","assets/moondog-update-plan.js","assets/moondog-update-settings.js","assets/moondog-update-verify.js","assets/moondog-write-authority.js","assets/operational.css","assets/performance.css","assets/product-settings.css","assets/queue.css","assets/styles.css","assets/worklist.css","index.html","vendor/JSZIP-LICENSE.txt","vendor/PDFJS-LICENSE.txt","vendor/SHEETJS-LICENSE.txt","vendor/THIRD_PARTY_NOTICES.md","vendor/jszip.min.js","vendor/pdf.min.js","vendor/pdf.worker.min.js","vendor/xlsx.full.min.js"];
   const MAX_HANDOFF_RUNTIME_FILE_BYTES=16*1024*1024;
   async function runtimeFileBytes(path,root=connectedNativeRoot){
     let dir=await root.getDirectoryHandle("System Files");
