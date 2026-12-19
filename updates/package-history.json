@@ -47,6 +47,15 @@
       "sha256": "6fe9463a73ac7fd0064714f66ff3e7ed23a9f47999db9b4c004c4299c34803fd",
       "version": "0.10.18-beta.12"
     },
+    "0.10.18-beta.13": {
+      "channel": "beta",
+      "migrationRequired": false,
+      "minimumCompatibleVersion": "0.10.17",
+      "packageUrl": "https://raw.githubusercontent.com/JHFMoon/MoonDog-Service-OS-Baseline/main/updates/packages/moondog-0.10.18-beta.13.json",
+      "releaseNotes": "",
+      "sha256": "180e07f3646c072607419517887d7f847049aa618986be068fa2c2e98baadbd1",
+      "version": "0.10.18-beta.13"
+    },
     "0.10.18-beta.2": {
       "channel": "beta",
       "migrationRequired": false,
