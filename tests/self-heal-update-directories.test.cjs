@@ -52,6 +52,11 @@ function memoryRoot() {
           let data;
           return { write: async bytes => {data = Buffer.from(bytes);},
             close: async () => { if(state.failOnce === key) {state.failOnce = null; throw new Error("forced write failure");}
+              if (state.backupCloseFailures > 0 && key.includes("/backups/system-updates/") && key.endsWith("/assets/old.js")) {
+                state.backupCloseFailures--;
+                files.set(key,Buffer.alloc(0));
+                throw missing();
+              }
               files.set(key,data); },
             abort: async () => {} };
         }
@@ -104,6 +109,19 @@ async function setup({ includeScript = false, requireScript = false } = {}) {
   }
   return {...synthetic,app,verifiedPackage,trustedAllowlist,run};
 }
+test("a transient sync failure during rollback copy is retried before application files change",async()=>{
+  const h=await setup(); h.state.backupCloseFailures=1;
+  let verifiedOriginal=false;
+  const result=await h.run(event=>{
+    if(event.phase!=="apply"||verifiedOriginal)return;
+    const saved=[...h.state.files].find(([key])=>key.includes("/backups/system-updates/")&&key.endsWith("/assets/old.js"));
+    verifiedOriginal=Boolean(saved&&saved[1].toString()==="original");
+  });
+  assert.equal(result.status,"installed",result.reason);
+  assert.equal(verifiedOriginal,true);
+  assert.equal(h.state.files.get("System Files/Workspace/data/current-state.json").toString(),"synthetic private data");
+});
+
 test("approved missing application folder is reconstructed on verified update", async () => {
   const fixture=await setup();
   fixture.state.dirs.delete("System Files/assets");

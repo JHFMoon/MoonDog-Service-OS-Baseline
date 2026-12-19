@@ -29,6 +29,7 @@ function harness(t,options={}){
   const privatePath=path.join(rootPath,'System Files','Workspace','data','current-state.json');
   fs.writeFileSync(privatePath,'{"synthetic":true,"manualOverride":"preserve","ro":"same-id"}\n');
   const privateBefore=fs.readFileSync(privatePath),reads=[],writes=[],requests=[];
+  let transientBackupClose=options.transientBackupClose ? 1 : 0;
   const fields=new Map(),handlers=new Map();
   const field=id=>{if(!fields.has(id))fields.set(id,{textContent:'',disabled:false,addEventListener:(type,fn)=>handlers.set(id+':'+type,fn)});return fields.get(id);};
   function handle(folder){return {
@@ -47,13 +48,25 @@ function harness(t,options={}){
         reads.push(path.relative(rootPath,target));if(!fs.existsSync(target))throw missing();const bytes=fs.readFileSync(target);
         return {size:bytes.length,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)};
       },createWritable:async()=>{let bytes;return {
-        write:async value=>bytes=Buffer.from(value),close:async()=>{writes.push(path.relative(rootPath,target));fs.writeFileSync(target,bytes);},abort:async()=>{}
+        write:async value=>bytes=Buffer.from(value),close:async()=>{
+          const relative=path.relative(rootPath,target).split(path.sep).join('/');
+          writes.push(relative);
+          if(transientBackupClose&&relative.includes('/backups/system-updates/')&&relative.endsWith('/assets/app.js')){
+            transientBackupClose--;fs.writeFileSync(target,Buffer.alloc(0));throw missing();
+          }
+          fs.writeFileSync(target,bytes);
+        },abort:async()=>{}
       };}};
     },
     entries:async function*(){for(const entry of fs.readdirSync(folder,{withFileTypes:true}))yield [entry.name,entry.isDirectory()?handle(path.join(folder,entry.name)):{kind:'file'}];},
     removeEntry:async name=>{const target=path.join(folder,name);if(!fs.existsSync(target))throw missing();writes.push(path.relative(rootPath,target));fs.unlinkSync(target);}
   };}
   const root=handle(rootPath);
+  if (options.transientBackupClose) {
+    const oldAsset=path.join(rootPath,'System Files','assets','app.js');
+    fs.mkdirSync(path.dirname(oldAsset),{recursive:true});
+    fs.writeFileSync(oldAsset,'const VERSION = "0.10.17";');
+  }
   const manifest={format:'service-operations-dashboard-clean-install',formatVersion:1,version:'0.10.17',
     applicationRoot:'System Files',workspaceRoot:'System Files/Workspace',launcher:'00 - OPEN DASHBOARD.html',
     workspaceProtectedFromUpdates:true,files:[{path:'System Files/index.html',sha256:'a'.repeat(64)}]};
@@ -106,4 +119,15 @@ for(const [name,options]of [
   assert.doesNotMatch(h.field('status').textContent,/^Ready\. Beta/);
   assert.deepEqual(h.writes,[]);
   if(!options.missingWorkspace)assert.deepEqual(fs.readFileSync(h.privatePath),h.privateBefore);
+});
+
+test('standalone repair completes after a transient rollback close failure on disk',async t=>{
+  const h=harness(t,{transientBackupClose:true});
+  await h.choose(); await h.repair();
+  assert.match(h.field('status').textContent,/^Ready\. Beta/);
+  const saved=h.writes.filter(name=>name.includes('/backups/system-updates/')&&name.endsWith('/assets/app.js'));
+  assert.equal(saved.length,2);
+  assert.equal(saved[0],saved[1]);
+  assert.equal(fs.readFileSync(path.join(h.rootPath,saved[0]),'utf8'),'const VERSION = "0.10.17";');
+  assert.deepEqual(fs.readFileSync(h.privatePath),h.privateBefore);
 });
